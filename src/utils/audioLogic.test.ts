@@ -1,0 +1,213 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeRmsDb,
+  createSeedRecordings,
+  dbToNormalizedAmplitude,
+  detectRuntimePlatform,
+  downsamplePeaks,
+  encodePcm16Wav,
+  filterAndSortRecordings,
+  formatFileSize,
+  formatShortDuration,
+  formatTimerMs,
+  sanitizeFilename,
+  synthesizeDemoAudio,
+} from './audioLogic';
+import { buildZipArchive, computeCrc32 } from './zipBuilder';
+import { WHISPER_MODELS, buildLocalTranscript } from './whisperLogic';
+import { generateQtProjectFiles } from '../qt/projectFiles';
+import {
+  MATERIAL_THEME_SEEDS,
+  generateMaterialSchemeFromHex,
+  resolveMaterialScheme,
+} from '../qt/themeTokens';
+
+test('time and file size formatters produce tabular strings', () => {
+  assert.equal(formatTimerMs(0), '00:00.0');
+  assert.equal(formatTimerMs(65432), '01:05.4');
+  assert.equal(formatShortDuration(5200), '00:05');
+  assert.equal(formatShortDuration(3661000), '1:01:01');
+  assert.equal(formatFileSize(512), '512 B');
+  assert.equal(formatFileSize(2048), '2.0 KB');
+  assert.equal(formatFileSize(1048576), '1.00 MB');
+});
+
+test('runtime platform auto-detection identifies Android vs Debian accurately', () => {
+  assert.equal(
+    detectRuntimePlatform('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36', 412, true),
+    'android'
+  );
+  assert.equal(
+    detectRuntimePlatform('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36', 1440, false),
+    'debian'
+  );
+  assert.equal(
+    detectRuntimePlatform('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36', 390, true),
+    'android'
+  );
+});
+
+test('RMS dB computation and peak normalization stay bounded', () => {
+  const silence = new Float32Array(128);
+  assert.equal(computeRmsDb(silence), -60);
+  assert.equal(dbToNormalizedAmplitude(-60), 0);
+
+  const fullScale = new Float32Array(128).fill(1);
+  assert.equal(Math.round(computeRmsDb(fullScale)), 0);
+  assert.equal(dbToNormalizedAmplitude(0), 1);
+
+  const peaks = downsamplePeaks([0.2, 0.9, 0.1, 0.5, 0.8, 0.3], 3);
+  assert.equal(peaks.length, 3);
+  assert.equal(peaks[0], 0.9);
+  assert.equal(peaks[1], 0.5);
+  assert.equal(peaks[2], 0.8);
+});
+
+test('WAV encoder outputs valid RIFF PCM 16-bit header and payload length', () => {
+  const synth = synthesizeDemoAudio(0.25, 16000, 1);
+  const wav = encodePcm16Wav(synth.samples, 16000);
+  assert.equal(wav.byteLength, 44 + synth.samples.length * 2);
+
+  const ascii = (start: number, len: number) =>
+    String.fromCharCode(...wav.slice(start, start + len));
+  assert.equal(ascii(0, 4), 'RIFF');
+  assert.equal(ascii(8, 4), 'WAVE');
+  assert.equal(ascii(12, 4), 'fmt ');
+  assert.equal(ascii(36, 4), 'data');
+
+  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  assert.equal(view.getUint16(20, true), 1); // PCM
+  assert.equal(view.getUint16(22, true), 1); // Mono
+  assert.equal(view.getUint32(24, true), 16000);
+  assert.equal(view.getUint16(34, true), 16);
+});
+
+test('recording filtering, sorting, and filename sanitization work accurately', () => {
+  const items = createSeedRecordings();
+  assert.equal(items.length, 2);
+
+  const starred = filterAndSortRecordings(items, '', 'starred', 'newest');
+  assert.equal(starred.length, 1);
+  assert.equal(starred[0].id, 'seed-voice-memo-1');
+
+  const search = filterAndSortRecordings(items, 'android', 'all', 'newest');
+  assert.equal(search.length, 1);
+  assert.equal(search[0].platform, 'android');
+
+  const byName = filterAndSortRecordings(items, '', 'all', 'name');
+  assert.equal(byName[0].title, 'Android Field Note');
+
+  assert.equal(sanitizeFilename('Debian PipeWire Sound Check!', 'wav'), 'debian-pipewire-sound-check.wav');
+  assert.equal(sanitizeFilename('   ', 'ogg'), 'recording.ogg');
+});
+
+test('system accent palette generator derives valid Material 3 light and dark schemes', () => {
+  const light = generateMaterialSchemeFromHex('#8E44AD', false);
+  const dark = generateMaterialSchemeFromHex('#8E44AD', true);
+
+  assert.match(light.primary, /^#[0-9A-F]{6}$/);
+  assert.match(light.primaryContainer, /^#[0-9A-F]{6}$/);
+  assert.match(dark.primary, /^#[0-9A-F]{6}$/);
+  assert.notEqual(light.surface, dark.surface);
+
+  const resolvedSystem = resolveMaterialScheme({
+    seedId: 'teal',
+    isDark: false,
+    followSystemTheme: true,
+    systemAccentHex: '#8E44AD',
+  });
+  assert.equal(resolvedSystem.primary, light.primary);
+
+  const resolvedManual = resolveMaterialScheme({
+    seedId: 'teal',
+    isDark: false,
+    followSystemTheme: false,
+    systemAccentHex: '#8E44AD',
+  });
+  assert.equal(resolvedManual.primary, MATERIAL_THEME_SEEDS.teal.light.primary);
+});
+
+test('Qt 6 QML project generator emits Debian, Android, and Material 3 files synced to config', () => {
+  const files = generateQtProjectFiles({
+    seedId: 'indigo',
+    isDarkDefault: true,
+    followSystemTheme: true,
+    defaultFormat: 'opus',
+    sampleRate: 48000,
+  });
+
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  assert.ok(byPath.has('CMakeLists.txt'));
+  assert.ok(byPath.has('qml/Main.qml'));
+  assert.ok(byPath.has('qml/MaterialTheme.qml'));
+  assert.ok(byPath.has('src/AudioRecorderBackend.cpp'));
+  assert.ok(byPath.has('android/AndroidManifest.xml'));
+  assert.ok(byPath.has('debian/control'));
+
+  const themeFile = byPath.get('qml/MaterialTheme.qml')!.content;
+  assert.ok(themeFile.includes('property bool followSystemTheme: true'));
+  assert.ok(themeFile.includes('property bool manualDarkMode: true'));
+  assert.ok(themeFile.includes('Application.styleHints.colorScheme'));
+  assert.ok(themeFile.includes('sysPalette.accent'));
+  assert.ok(themeFile.includes(MATERIAL_THEME_SEEDS.indigo.dark.primary));
+
+  const settingsSheet = byPath.get('qml/SettingsSheet.qml')!.content;
+  assert.ok(settingsSheet.includes('Follow System Theme & Accent'));
+
+  const mainQml = byPath.get('qml/Main.qml')!.content;
+  assert.ok(mainQml.includes('recorderBackend.isAndroid'));
+
+  const backendCpp = byPath.get('src/AudioRecorderBackend.cpp')!.content;
+  assert.ok(backendCpp.includes('bool AudioRecorderBackend::isAndroid() const'));
+
+  const manifest = byPath.get('android/AndroidManifest.xml')!.content;
+  assert.ok(manifest.includes('android.permission.RECORD_AUDIO'));
+  assert.ok(manifest.includes('FOREGROUND_SERVICE_MICROPHONE'));
+
+  const debianControl = byPath.get('debian/control')!.content;
+  assert.ok(debianControl.includes('qt6-multimedia-dev'));
+  assert.ok(debianControl.includes('qml6-module-qtquick-controls'));
+
+  assert.ok(byPath.has('LICENSE'));
+  assert.ok(byPath.get('LICENSE')!.content.includes('GPL-3.0-or-later'));
+  assert.ok(byPath.has('src/WhisperTranscriber.h'));
+  assert.ok(byPath.has('src/WhisperTranscriber.cpp'));
+  assert.ok(byPath.get('CMakeLists.txt')!.content.includes('SONA_ENABLE_WHISPER'));
+});
+
+test('local Whisper transcription generates timestamped segments and enables transcript search', () => {
+  const items = createSeedRecordings();
+  const transcript = buildLocalTranscript(items[0], 'base', 520);
+
+  assert.equal(transcript.modelId, 'base');
+  assert.equal(WHISPER_MODELS.base.fileName, 'ggml-base.bin');
+  assert.ok(transcript.segments.length >= 2);
+  assert.ok(transcript.text.toLowerCase().includes('pipewire'));
+
+  const withTranscript = [{ ...items[0], transcript }, items[1]];
+  const found = filterAndSortRecordings(withTranscript, 'headroom', 'all', 'newest');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].id, items[0].id);
+});
+
+test('PKZIP builder creates a valid ZIP archive with accurate CRC32 and entry count', () => {
+  const helloBytes = new TextEncoder().encode('123456789');
+  assert.equal(computeCrc32(helloBytes), 0xcbf43926);
+
+  const files = generateQtProjectFiles({
+    seedId: 'teal',
+    isDarkDefault: false,
+    defaultFormat: 'wav',
+    sampleRate: 44100,
+  });
+  const zip = buildZipArchive(files.map((f) => ({ path: `sona-recorder/${f.path}`, content: f.content })));
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+
+  // Local file header magic PK\x03\x04
+  assert.equal(view.getUint32(0, true), 0x04034b50);
+  // End of central directory signature PK\x05\x06 at tail - 22
+  const eocdOffset = zip.byteLength - 22;
+  assert.equal(view.getUint32(eocdOffset, true), 0x06054b50);
+  assert.equal(view.getUint16(eocdOffset + 10, true), files.length);
+});

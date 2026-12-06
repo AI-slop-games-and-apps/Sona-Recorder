@@ -1,0 +1,118 @@
+#pragma once
+
+#include <QObject>
+#include <QAudioInput>
+#include <QAudioOutput>
+#include <QAudioDevice>
+#include <QMediaCaptureSession>
+#include <QMediaRecorder>
+#include <QMediaPlayer>
+#include <QMediaFormat>
+#include <QTimer>
+#include <QUrl>
+#include <QVariantList>
+
+class RecordingModel;
+
+class AudioRecorderBackend : public QObject
+{
+    Q_OBJECT
+
+    Q_PROPERTY(bool recording READ isRecording NOTIFY stateChanged)
+    Q_PROPERTY(bool paused READ isPaused NOTIFY stateChanged)
+    Q_PROPERTY(bool playing READ isPlaying NOTIFY playbackChanged)
+    Q_PROPERTY(qint64 elapsedMs READ elapsedMs NOTIFY elapsedMsChanged)
+    Q_PROPERTY(qint64 playbackPositionMs READ playbackPositionMs NOTIFY playbackChanged)
+    Q_PROPERTY(qint64 playbackDurationMs READ playbackDurationMs NOTIFY playbackChanged)
+    Q_PROPERTY(QString activePlaybackPath READ activePlaybackPath NOTIFY playbackChanged)
+    Q_PROPERTY(qreal currentLevel READ currentLevel NOTIFY levelChanged)
+    Q_PROPERTY(QString formatId READ formatId WRITE setFormatId NOTIFY settingsChanged)
+    Q_PROPERTY(int sampleRate READ sampleRate WRITE setSampleRate NOTIFY settingsChanged)
+    Q_PROPERTY(QString storageDirectory READ storageDirectory CONSTANT)
+    Q_PROPERTY(bool isAndroid READ isAndroid CONSTANT)
+    Q_PROPERTY(QString platformId READ platformId CONSTANT)
+    Q_PROPERTY(QString platformLabel READ platformLabel CONSTANT)
+    Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
+    Q_PROPERTY(QStringList availableInputDevices READ availableInputDevices NOTIFY devicesChanged)
+    Q_PROPERTY(int selectedDeviceIndex READ selectedDeviceIndex WRITE setSelectedDeviceIndex NOTIFY devicesChanged)
+    Q_PROPERTY(QVariantList currentMarkers READ currentMarkers NOTIFY markersChanged)
+
+public:
+    explicit AudioRecorderBackend(RecordingModel *model, QObject *parent = nullptr);
+
+    bool isRecording() const;
+    bool isPaused() const;
+    bool isPlaying() const;
+    qint64 elapsedMs() const { return m_elapsedMs; }
+    qint64 playbackPositionMs() const { return m_player.position(); }
+    qint64 playbackDurationMs() const { return m_player.duration(); }
+    QString activePlaybackPath() const { return m_activePlaybackPath; }
+    qreal currentLevel() const { return m_currentLevel; }
+    QString formatId() const { return m_formatId; }
+    int sampleRate() const { return m_sampleRate; }
+    QString storageDirectory() const { return m_storageDir; }
+    bool isAndroid() const;
+    QString platformId() const;
+    QString platformLabel() const;
+    QString errorMessage() const { return m_errorMessage; }
+    QStringList availableInputDevices() const;
+    int selectedDeviceIndex() const { return m_selectedDeviceIndex; }
+    QVariantList currentMarkers() const { return m_markers; }
+
+    void setFormatId(const QString &formatId);
+    void setSampleRate(int rate);
+    void setSelectedDeviceIndex(int index);
+
+public slots:
+    void startRecording();
+    void pauseRecording();
+    void resumeRecording();
+    void stopAndSave();
+    void discardRecording();
+    void addMarker(const QString &label = QString());
+
+    void togglePlayback(const QString &filePath);
+    void seekPlayback(qint64 positionMs);
+    void stopPlayback();
+    void renameRecording(const QString &filePath, const QString &newTitle);
+    void deleteRecording(const QString &filePath);
+
+signals:
+    void stateChanged();
+    void elapsedMsChanged();
+    void levelChanged();
+    void playbackChanged();
+    void settingsChanged();
+    void devicesChanged();
+    void markersChanged();
+    void errorMessageChanged();
+    void waveformSampleReady(qreal amplitude);
+
+private:
+    void ensureMicrophonePermissionAndStart();
+    void configureRecorderFormat();
+    QString buildOutputFilePath() const;
+    void refreshAudioDevices();
+
+    RecordingModel *m_model = nullptr;
+    QMediaCaptureSession m_captureSession;
+    QAudioInput m_audioInput;
+    QMediaRecorder m_recorder;
+    QMediaPlayer m_player;
+    QAudioOutput m_audioOutput;
+    QTimer m_meterTimer;
+
+    QList<QAudioDevice> m_inputDevices;
+    int m_selectedDeviceIndex = 0;
+
+    QString m_formatId = QStringLiteral("wav");
+    int m_sampleRate = 48000;
+    QString m_storageDir;
+    QString m_currentOutputPath;
+    QString m_activePlaybackPath;
+    QString m_errorMessage;
+    qint64 m_elapsedMs = 0;
+    qreal m_currentLevel = 0.0;
+    QVariantList m_markers;
+    bool m_discardRequested = false;
+};

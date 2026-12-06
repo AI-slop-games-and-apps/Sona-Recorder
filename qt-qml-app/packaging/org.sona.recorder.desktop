@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sona Recorder
+Comment=Simple Material 3 audio recorder built with Qt 6 QML
+Exec=sona-recorder
+Icon=audio-input-microphone
+Terminal=false
+Categories=AudioVideo;Audio;Recorder;Qt;
+StartupNotify=true

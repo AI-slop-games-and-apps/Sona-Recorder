@@ -1,0 +1,28 @@
+Source: sona-recorder
+Section: sound
+Priority: optional
+Maintainer: Sona Audio Maintainers <maintainers@sona.org>
+Build-Depends:
+ debhelper-compat (= 13),
+ cmake (>= 3.21),
+ ninja-build,
+ qt6-base-dev,
+ qt6-declarative-dev,
+ qt6-multimedia-dev,
+ qt6-quickcontrols2-dev
+Standards-Version: 4.6.2
+
+Package: sona-recorder
+Architecture: any
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends},
+ qml6-module-qtquick,
+ qml6-module-qtquick-controls,
+ qml6-module-qtquick-layouts,
+ qml6-module-qtquick-templates,
+ gstreamer1.0-plugins-good
+Description: Simple Material 3 audio recorder built with Qt 6 QML
+ Sona Recorder captures high-quality WAV, OGG Opus, and M4A audio on
+ Debian desktops (PipeWire/PulseAudio) and Android devices using a
+ responsive Material 3 Qt Quick Controls 2 interface.

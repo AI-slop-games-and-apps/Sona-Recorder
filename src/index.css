@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Default Material 3 Teal Light Tonal Tokens */
+    --m3-surface: #f7f9fa;
+    --m3-surface-low: #eff3f5;
+    --m3-surface-container: #e7ecef;
+    --m3-surface-high: #dfe6ea;
+    --m3-surface-elevated: #ffffff;
+    --m3-on-surface: #141c21;
+    --m3-on-surface-variant: #4a5760;
+    --m3-outline: #707d86;
+    --m3-outline-variant: #cfd8de;
+
+    --m3-primary: #006874;
+    --m3-on-primary: #ffffff;
+    --m3-primary-container: #cfeff4;
+    --m3-on-primary-container: #00363d;
+
+    --m3-secondary-container: #dbe6eb;
+    --m3-on-secondary-container: #1f333b;
+
+    --m3-record: #c62828;
+    --m3-on-record: #ffffff;
+    --m3-record-container: #ffdad6;
+    --m3-on-record-container: #410002;
+  }
+
+  .dark {
+    --m3-surface: #0f1417;
+    --m3-surface-low: #151b1f;
+    --m3-surface-container: #1c2328;
+    --m3-surface-high: #242d33;
+    --m3-surface-elevated: #192025;
+    --m3-on-surface: #e3ebef;
+    --m3-on-surface-variant: #a6b4bd;
+    --m3-outline: #7e8d96;
+    --m3-outline-variant: #303c44;
+
+    --m3-primary: #67d4e4;
+    --m3-on-primary: #00363d;
+    --m3-primary-container: #004f58;
+    --m3-on-primary-container: #cfeff4;
+
+    --m3-secondary-container: #273840;
+    --m3-on-secondary-container: #d3e5ec;
+
+    --m3-record: #ef4444;
+    --m3-on-record: #ffffff;
+    --m3-record-container: #5c1414;
+    --m3-on-record-container: #ffdad6;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--m3-surface);
+    color: var(--m3-on-surface);
+  }
+
+  body {
+    background-color: var(--m3-surface);
+    color: var(--m3-on-surface);
+    margin: 0;
+    min-height: 100vh;
+  }
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

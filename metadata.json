@@ -1,0 +1,6 @@
+{
+  "name": "Sona Recorder",
+  "description": "Material 3 audio recorder with complete Qt 6 QML source and Debian/Android packaging.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": []
+}
