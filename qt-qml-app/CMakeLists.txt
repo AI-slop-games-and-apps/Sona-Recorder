@@ -58,6 +58,7 @@ if(SONA_ENABLE_WHISPER)
         GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
         GIT_TAG v1.7.4
     )
+    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
     set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(whispercpp)

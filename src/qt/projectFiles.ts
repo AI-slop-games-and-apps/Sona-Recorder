@@ -86,6 +86,7 @@ if(SONA_ENABLE_WHISPER)
         GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
         GIT_TAG v1.7.4
     )
+    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
     set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(whispercpp)
@@ -1744,35 +1745,10 @@ Dialog {
 </manifest>
 `;
 
-  const androidGradle = `buildscript {
-    repositories {
-        google()
-        mavenCentral()
-    }
-    dependencies {
-        classpath 'com.android.tools.build:gradle:8.5.0'
-    }
-}
-
-apply plugin: 'com.android.application'
-
-android {
-    namespace 'org.sona.recorder'
-    compileSdk 35
-
-    defaultConfig {
-        applicationId 'org.sona.recorder'
-        minSdk 26
-        targetSdk 35
-        versionCode 1
-        versionName '1.0.0'
-    }
-
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-}
+  const androidGradleProps = `# Merged into Qt 6 androiddeployqt generated Gradle project
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+android.enableJetifier=false
 `;
 
   const debianControl = `Source: sona-recorder
@@ -1785,8 +1761,7 @@ Build-Depends:
  ninja-build,
  qt6-base-dev,
  qt6-declarative-dev,
- qt6-multimedia-dev,
- qt6-quickcontrols2-dev
+ qt6-multimedia-dev
 Standards-Version: 4.6.2
 
 Package: sona-recorder
@@ -1798,11 +1773,84 @@ Depends:
  qml6-module-qtquick-controls,
  qml6-module-qtquick-layouts,
  qml6-module-qtquick-templates,
+ qml6-module-qtquick-window,
  gstreamer1.0-plugins-good
 Description: Simple Material 3 audio recorder built with Qt 6 QML
  Sona Recorder captures high-quality WAV, OGG Opus, and M4A audio on
  Debian desktops (PipeWire/PulseAudio) and Android devices using a
- responsive Material 3 Qt Quick Controls 2 interface.
+ responsive Material 3 Qt Quick Controls 2 interface with on-device
+ Whisper speech-to-text.
+`;
+
+  const buildDebianSh = `#!/usr/bin/env bash
+set -euo pipefail
+
+ARCH="\${1:-\$(dpkg --print-architecture)}"
+VERSION="1.0.0"
+BUILD_DIR="build-debian-\${ARCH}"
+STAGE_DIR="\${BUILD_DIR}/pkg-root"
+
+echo "Building Sona Recorder Debian package for \${ARCH}..."
+
+cmake -S . -B "\${BUILD_DIR}" -G Ninja \\
+  -DCMAKE_BUILD_TYPE=Release \\
+  -DCMAKE_INSTALL_PREFIX=/usr \\
+  -DGGML_NATIVE=OFF
+
+cmake --build "\${BUILD_DIR}" --parallel
+
+rm -rf "\${STAGE_DIR}"
+DESTDIR="\${STAGE_DIR}" cmake --install "\${BUILD_DIR}"
+
+mkdir -p "\${STAGE_DIR}/DEBIAN" "\${STAGE_DIR}/usr/share/doc/sona-recorder"
+if [ -f LICENSE ]; then
+  cp LICENSE "\${STAGE_DIR}/usr/share/doc/sona-recorder/copyright"
+fi
+
+cat <<EOF > "\${STAGE_DIR}/DEBIAN/control"
+Package: sona-recorder
+Version: \${VERSION}
+Section: sound
+Priority: optional
+Architecture: \${ARCH}
+Maintainer: Sona Audio Maintainers <maintainers@sona.org>
+Depends: libc6, libstdc++6, libqt6core6t64 | libqt6core6, libqt6gui6t64 | libqt6gui6, libqt6qml6, libqt6quick6, libqt6quickcontrols2-6, libqt6multimedia6, libqt6network6t64 | libqt6network6, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtquick-window, gstreamer1.0-plugins-good
+Description: Simple Material 3 audio recorder built with Qt 6 QML
+ Sona Recorder captures high-quality WAV, OGG Opus, and M4A audio on
+ Debian desktops (PipeWire/PulseAudio) and Android devices using a
+ responsive Material 3 Qt Quick Controls 2 interface with on-device
+ Whisper speech-to-text.
+EOF
+
+fakeroot dpkg-deb --build "\${STAGE_DIR}" "\${BUILD_DIR}/sona-recorder_\${VERSION}_\${ARCH}.deb"
+ls -lh "\${BUILD_DIR}/sona-recorder_\${VERSION}_\${ARCH}.deb"
+`;
+
+  const buildAndroidSh = `#!/usr/bin/env bash
+set -euo pipefail
+
+ABI="\${1:-arm64-v8a}"
+BUILD_DIR="build-android-\${ABI}"
+
+: "\${QT_ANDROID_CMAKE:?Set QT_ANDROID_CMAKE to your Qt Android qt-cmake binary}"
+: "\${QT_HOST_PATH:?Set QT_HOST_PATH to your Qt host desktop directory}"
+: "\${ANDROID_SDK_ROOT:?Set ANDROID_SDK_ROOT to your Android SDK path}"
+: "\${ANDROID_NDK_ROOT:?Set ANDROID_NDK_ROOT to your Android NDK path}"
+
+"\${QT_ANDROID_CMAKE}" \\
+  -S . \\
+  -B "\${BUILD_DIR}" \\
+  -G Ninja \\
+  -DCMAKE_BUILD_TYPE=Release \\
+  -DGGML_NATIVE=OFF \\
+  -DQT_HOST_PATH="\${QT_HOST_PATH}" \\
+  -DANDROID_SDK_ROOT="\${ANDROID_SDK_ROOT}" \\
+  -DANDROID_NDK_ROOT="\${ANDROID_NDK_ROOT}" \\
+  -DANDROID_ABI="\${ABI}" \\
+  -DQT_ANDROID_BUILD_ALL_ABIS=OFF
+
+cmake --build "\${BUILD_DIR}" --target apk --parallel
+find "\${BUILD_DIR}" -path "*/build/outputs/apk/*" -name "*.apk" -print
 `;
 
   const debianRules = `#!/usr/bin/make -f
@@ -1997,12 +2045,28 @@ cmake --build build-android --target apk
       content: androidManifest,
     },
     {
-      path: 'android/build.gradle',
-      label: 'build.gradle',
+      path: 'android/gradle.properties',
+      label: 'gradle.properties',
       group: 'build',
-      language: 'gradle',
-      summary: 'Gradle Android build definition (minSdk 26, targetSdk 35).',
-      content: androidGradle,
+      language: 'ini',
+      summary: 'Android Gradle properties merged cleanly with Qt 6 androiddeployqt.',
+      content: androidGradleProps,
+    },
+    {
+      path: 'scripts/build-debian.sh',
+      label: 'build-debian.sh',
+      group: 'build',
+      language: 'text',
+      summary: 'Builds portable Debian .deb packages (amd64 & arm64) via CMake + Ninja + dpkg-deb.',
+      content: buildDebianSh,
+    },
+    {
+      path: 'scripts/build-android.sh',
+      label: 'build-android.sh',
+      group: 'build',
+      language: 'text',
+      summary: 'Helper script for Qt 6 Android APK builds (arm64-v8a & armeabi-v7a).',
+      content: buildAndroidSh,
     },
     {
       path: 'debian/control',

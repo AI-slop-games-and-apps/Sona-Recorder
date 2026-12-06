@@ -173,6 +173,8 @@ test('Qt 6 QML project generator emits Debian, Android, and Material 3 files syn
   assert.ok(byPath.get('LICENSE')!.content.includes('GPL-3.0-or-later'));
   assert.ok(byPath.has('src/WhisperTranscriber.h'));
   assert.ok(byPath.has('src/WhisperTranscriber.cpp'));
+  assert.ok(byPath.has('scripts/build-debian.sh'));
+  assert.ok(byPath.has('scripts/build-android.sh'));
   assert.ok(byPath.get('CMakeLists.txt')!.content.includes('SONA_ENABLE_WHISPER'));
 });
 
