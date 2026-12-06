@@ -117,6 +117,7 @@ void WhisperTranscriber::runWhisperInference(const QString &audioFilePath, const
         whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
         params.language = "auto";
         params.print_progress = false;
+        Q_UNUSED(params);
         // See whisper.cpp examples/common.cpp for PCM WAV loader wiring
         whisper_free(ctx);
     }

@@ -7,7 +7,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMediaDevices>
+#if QT_CONFIG(permissions)
 #include <QPermissions>
+#endif
 #include <QStandardPaths>
 #include <QtMath>
 
@@ -207,6 +209,7 @@ void AudioRecorderBackend::startRecording()
 
 void AudioRecorderBackend::ensureMicrophonePermissionAndStart()
 {
+#if QT_CONFIG(permissions)
     QMicrophonePermission micPermission;
     switch (qApp->checkPermission(micPermission)) {
     case Qt::PermissionStatus::Undetermined:
@@ -226,6 +229,7 @@ void AudioRecorderBackend::ensureMicrophonePermissionAndStart()
     case Qt::PermissionStatus::Granted:
         break;
     }
+#endif
 
     m_markers.clear();
     emit markersChanged();

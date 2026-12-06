@@ -101,6 +101,7 @@ ApplicationWindow {
                         { label: qsTr("Library"), index: 1 }
                     ]
                     delegate: ItemDelegate {
+                        id: railItem
                         Layout.alignment: Qt.AlignHCenter
                         Layout.preferredWidth: 72
                         Layout.preferredHeight: 56
@@ -109,7 +110,7 @@ ApplicationWindow {
 
                         background: Rectangle {
                             radius: 16
-                            color: parent.checked ? MaterialTheme.primaryContainer : "transparent"
+                            color: railItem.checked ? MaterialTheme.primaryContainer : "transparent"
                         }
 
                         contentItem: Label {
@@ -117,8 +118,8 @@ ApplicationWindow {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             font.pixelSize: 13
-                            font.weight: parent.checked ? Font.DemiBold : Font.Medium
-                            color: parent.checked ? MaterialTheme.onPrimaryContainer : MaterialTheme.onSurfaceVariant
+                            font.weight: railItem.checked ? Font.DemiBold : Font.Medium
+                            color: railItem.checked ? MaterialTheme.onPrimaryContainer : MaterialTheme.onSurfaceVariant
                         }
                     }
                 }
@@ -282,6 +283,7 @@ ApplicationWindow {
                     { label: qsTr("Library"), index: 1 }
                 ]
                 delegate: ItemDelegate {
+                    id: tabItem
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     checked: window.currentTab === modelData.index
@@ -292,8 +294,8 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 13
-                        font.weight: parent.checked ? Font.DemiBold : Font.Medium
-                        color: parent.checked ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
+                        font.weight: tabItem.checked ? Font.DemiBold : Font.Medium
+                        color: tabItem.checked ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
                     }
                 }
             }

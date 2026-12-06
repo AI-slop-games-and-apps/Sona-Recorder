@@ -106,7 +106,7 @@ private:
     int m_selectedDeviceIndex = 0;
 
     QString m_formatId = QStringLiteral("wav");
-    int m_sampleRate = 48000;
+    int m_sampleRate = 44100;
     QString m_storageDir;
     QString m_currentOutputPath;
     QString m_activePlaybackPath;

@@ -6,7 +6,7 @@ A lightweight, responsive Material 3 audio recording app built with **Qt 6.5+**,
 - **Material 3 Theme Seed**: Deep Teal (`#006874`)
 - **Default Theme Mode**: Light
 - **Default Audio Format**: WAV (Uncompressed PCM) (`QMediaFormat::Wave`)
-- **Default Sample Rate**: 48000 Hz (Mono)
+- **Default Sample Rate**: 44100 Hz (Mono)
 
 ## Build on Debian (Bookworm / Trixie / Ubuntu 24.04)
 

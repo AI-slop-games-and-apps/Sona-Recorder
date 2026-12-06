@@ -1,10 +1,11 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(sona-recorder VERSION 1.0.0 LANGUAGES CXX)
+project(sona-recorder VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS
     Core
@@ -29,6 +30,10 @@ qt_add_executable(sona-recorder
     src/WhisperTranscriber.cpp
 )
 
+set_source_files_properties(qml/MaterialTheme.qml PROPERTIES
+    QT_QML_SINGLETON_TYPE TRUE
+)
+
 qt_add_qml_module(sona-recorder
     URI SonaRecorder
     VERSION 1.0
@@ -51,16 +56,22 @@ target_link_libraries(sona-recorder PRIVATE
     Qt6::Network
 )
 
-if(SONA_ENABLE_WHISPER)
+if(SONA_ENABLE_WHISPER AND NOT (ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a"))
     include(FetchContent)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+    set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+    set(GGML_CCACHE OFF CACHE BOOL "" FORCE)
+    set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
+    set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(
         whispercpp
         GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
         GIT_TAG v1.7.4
+        GIT_SHALLOW TRUE
     )
-    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
-    set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(whispercpp)
     target_link_libraries(sona-recorder PRIVATE whisper)
     target_compile_definitions(sona-recorder PRIVATE SONA_HAS_WHISPER=1)
@@ -69,6 +80,9 @@ endif()
 if(ANDROID)
     set_target_properties(sona-recorder PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+        QT_ANDROID_PACKAGE_NAME "org.sona.recorder"
+        QT_ANDROID_VERSION_NAME "1.0.0"
+        QT_ANDROID_VERSION_CODE 1
         QT_ANDROID_MIN_SDK_VERSION 26
         QT_ANDROID_TARGET_SDK_VERSION 35
     )

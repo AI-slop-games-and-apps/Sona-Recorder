@@ -11,12 +11,15 @@ echo "Building Sona Recorder Debian package for ${ARCH}..."
 cmake -S . -B "${BUILD_DIR}" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX=/usr \
-  -DGGML_NATIVE=OFF
+  -DBUILD_SHARED_LIBS=OFF \
+  -DGGML_NATIVE=OFF \
+  -DGGML_OPENMP=OFF
 
 cmake --build "${BUILD_DIR}" --parallel
 
 rm -rf "${STAGE_DIR}"
 DESTDIR="${STAGE_DIR}" cmake --install "${BUILD_DIR}"
+rm -rf "${STAGE_DIR}/usr/include" "${STAGE_DIR}/usr/lib"
 
 mkdir -p "${STAGE_DIR}/DEBIAN" "${STAGE_DIR}/usr/share/doc/sona-recorder"
 if [ -f LICENSE ]; then

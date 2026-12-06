@@ -1,6 +1,6 @@
 sona-recorder (1.0.0-1) unstable; urgency=medium
 
   * Initial release with Qt 6 QML Material 3 UI and Debian/Android support.
-  * Configured default format: WAV (48000 Hz) with Deep Teal palette.
+  * Configured default format: WAV (44100 Hz) with Deep Teal palette.
 
  -- Sona Audio Maintainers <maintainers@sona.org>  Sun, 06 Dec 2026 09:00:00 +0000

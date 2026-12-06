@@ -28,11 +28,12 @@ export function generateQtProjectFiles(config: QtProjectConfig): QtProjectFile[]
 
   const cmakeLists = `cmake_minimum_required(VERSION 3.21)
 
-project(sona-recorder VERSION 1.0.0 LANGUAGES CXX)
+project(sona-recorder VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS
     Core
@@ -57,6 +58,10 @@ qt_add_executable(sona-recorder
     src/WhisperTranscriber.cpp
 )
 
+set_source_files_properties(qml/MaterialTheme.qml PROPERTIES
+    QT_QML_SINGLETON_TYPE TRUE
+)
+
 qt_add_qml_module(sona-recorder
     URI SonaRecorder
     VERSION 1.0
@@ -79,16 +84,22 @@ target_link_libraries(sona-recorder PRIVATE
     Qt6::Network
 )
 
-if(SONA_ENABLE_WHISPER)
+if(SONA_ENABLE_WHISPER AND NOT (ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a"))
     include(FetchContent)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+    set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+    set(GGML_CCACHE OFF CACHE BOOL "" FORCE)
+    set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
+    set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(
         whispercpp
         GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
         GIT_TAG v1.7.4
+        GIT_SHALLOW TRUE
     )
-    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
-    set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(whispercpp)
     target_link_libraries(sona-recorder PRIVATE whisper)
     target_compile_definitions(sona-recorder PRIVATE SONA_HAS_WHISPER=1)
@@ -97,6 +108,9 @@ endif()
 if(ANDROID)
     set_target_properties(sona-recorder PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "\${CMAKE_CURRENT_SOURCE_DIR}/android"
+        QT_ANDROID_PACKAGE_NAME "org.sona.recorder"
+        QT_ANDROID_VERSION_NAME "1.0.0"
+        QT_ANDROID_VERSION_CODE 1
         QT_ANDROID_MIN_SDK_VERSION 26
         QT_ANDROID_TARGET_SDK_VERSION 35
     )
@@ -294,7 +308,9 @@ private:
 #include <QFile>
 #include <QFileInfo>
 #include <QMediaDevices>
+#if QT_CONFIG(permissions)
 #include <QPermissions>
+#endif
 #include <QStandardPaths>
 #include <QtMath>
 
@@ -494,6 +510,7 @@ void AudioRecorderBackend::startRecording()
 
 void AudioRecorderBackend::ensureMicrophonePermissionAndStart()
 {
+#if QT_CONFIG(permissions)
     QMicrophonePermission micPermission;
     switch (qApp->checkPermission(micPermission)) {
     case Qt::PermissionStatus::Undetermined:
@@ -513,6 +530,7 @@ void AudioRecorderBackend::ensureMicrophonePermissionAndStart()
     case Qt::PermissionStatus::Granted:
         break;
     }
+#endif
 
     m_markers.clear();
     emit markersChanged();
@@ -882,6 +900,7 @@ ApplicationWindow {
                         { label: qsTr("Library"), index: 1 }
                     ]
                     delegate: ItemDelegate {
+                        id: railItem
                         Layout.alignment: Qt.AlignHCenter
                         Layout.preferredWidth: 72
                         Layout.preferredHeight: 56
@@ -890,7 +909,7 @@ ApplicationWindow {
 
                         background: Rectangle {
                             radius: 16
-                            color: parent.checked ? MaterialTheme.primaryContainer : "transparent"
+                            color: railItem.checked ? MaterialTheme.primaryContainer : "transparent"
                         }
 
                         contentItem: Label {
@@ -898,8 +917,8 @@ ApplicationWindow {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             font.pixelSize: 13
-                            font.weight: parent.checked ? Font.DemiBold : Font.Medium
-                            color: parent.checked ? MaterialTheme.onPrimaryContainer : MaterialTheme.onSurfaceVariant
+                            font.weight: railItem.checked ? Font.DemiBold : Font.Medium
+                            color: railItem.checked ? MaterialTheme.onPrimaryContainer : MaterialTheme.onSurfaceVariant
                         }
                     }
                 }
@@ -1063,6 +1082,7 @@ ApplicationWindow {
                     { label: qsTr("Library"), index: 1 }
                 ]
                 delegate: ItemDelegate {
+                    id: tabItem
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     checked: window.currentTab === modelData.index
@@ -1073,8 +1093,8 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 13
-                        font.weight: parent.checked ? Font.DemiBold : Font.Medium
-                        color: parent.checked ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
+                        font.weight: tabItem.checked ? Font.DemiBold : Font.Medium
+                        color: tabItem.checked ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
                     }
                 }
             }
@@ -1607,6 +1627,7 @@ void WhisperTranscriber::runWhisperInference(const QString &audioFilePath, const
         whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
         params.language = "auto";
         params.print_progress = false;
+        Q_UNUSED(params);
         // See whisper.cpp examples/common.cpp for PCM WAV loader wiring
         whisper_free(ctx);
     }
@@ -1712,16 +1733,19 @@ Dialog {
 
   const androidManifest = `<?xml version="1.0"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.sona.recorder"
-    android:versionName="1.0.0"
-    android:versionCode="1">
+    android:installLocation="auto"
+    android:versionName="-- %%INSERT_VERSION_NAME%% --"
+    android:versionCode="-- %%INSERT_VERSION_CODE%% --">
 
+    <!-- %%INSERT_PERMISSIONS -->
+    <!-- %%INSERT_FEATURES -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <uses-feature android:name="android.hardware.microphone" android:required="true" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
         android:name="org.qtproject.qt.android.bindings.QtApplication"
@@ -1739,16 +1763,10 @@ Dialog {
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="sona-recorder" />
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
         </activity>
     </application>
 </manifest>
-`;
-
-  const androidGradleProps = `# Merged into Qt 6 androiddeployqt generated Gradle project
-org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-android.useAndroidX=true
-android.enableJetifier=false
 `;
 
   const debianControl = `Source: sona-recorder
@@ -1795,12 +1813,15 @@ echo "Building Sona Recorder Debian package for \${ARCH}..."
 cmake -S . -B "\${BUILD_DIR}" -G Ninja \\
   -DCMAKE_BUILD_TYPE=Release \\
   -DCMAKE_INSTALL_PREFIX=/usr \\
-  -DGGML_NATIVE=OFF
+  -DBUILD_SHARED_LIBS=OFF \\
+  -DGGML_NATIVE=OFF \\
+  -DGGML_OPENMP=OFF
 
 cmake --build "\${BUILD_DIR}" --parallel
 
 rm -rf "\${STAGE_DIR}"
 DESTDIR="\${STAGE_DIR}" cmake --install "\${BUILD_DIR}"
+rm -rf "\${STAGE_DIR}/usr/include" "\${STAGE_DIR}/usr/lib"
 
 mkdir -p "\${STAGE_DIR}/DEBIAN" "\${STAGE_DIR}/usr/share/doc/sona-recorder"
 if [ -f LICENSE ]; then
@@ -1842,7 +1863,9 @@ BUILD_DIR="build-android-\${ABI}"
   -B "\${BUILD_DIR}" \\
   -G Ninja \\
   -DCMAKE_BUILD_TYPE=Release \\
+  -DBUILD_SHARED_LIBS=OFF \\
   -DGGML_NATIVE=OFF \\
+  -DGGML_OPENMP=OFF \\
   -DQT_HOST_PATH="\${QT_HOST_PATH}" \\
   -DANDROID_SDK_ROOT="\${ANDROID_SDK_ROOT}" \\
   -DANDROID_NDK_ROOT="\${ANDROID_NDK_ROOT}" \\
@@ -2041,16 +2064,8 @@ cmake --build build-android --target apk
       label: 'AndroidManifest.xml',
       group: 'build',
       language: 'xml',
-      summary: 'Android 8–15 manifest with RECORD_AUDIO and foreground microphone service permissions.',
+      summary: 'Android 8–15 manifest with RECORD_AUDIO, INTERNET, and foreground microphone service permissions.',
       content: androidManifest,
-    },
-    {
-      path: 'android/gradle.properties',
-      label: 'gradle.properties',
-      group: 'build',
-      language: 'ini',
-      summary: 'Android Gradle properties merged cleanly with Qt 6 androiddeployqt.',
-      content: androidGradleProps,
     },
     {
       path: 'scripts/build-debian.sh',

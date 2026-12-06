@@ -160,10 +160,14 @@ test('Qt 6 QML project generator emits Debian, Android, and Material 3 files syn
 
   const backendCpp = byPath.get('src/AudioRecorderBackend.cpp')!.content;
   assert.ok(backendCpp.includes('bool AudioRecorderBackend::isAndroid() const'));
+  assert.ok(backendCpp.includes('#if QT_CONFIG(permissions)'));
 
   const manifest = byPath.get('android/AndroidManifest.xml')!.content;
   assert.ok(manifest.includes('android.permission.RECORD_AUDIO'));
+  assert.ok(manifest.includes('android.permission.INTERNET'));
   assert.ok(manifest.includes('FOREGROUND_SERVICE_MICROPHONE'));
+  assert.ok(manifest.includes('-- %%INSERT_APP_LIB_NAME%% --'));
+  assert.ok(!manifest.includes('package="org.sona.recorder"'));
 
   const debianControl = byPath.get('debian/control')!.content;
   assert.ok(debianControl.includes('qt6-multimedia-dev'));
@@ -175,7 +179,14 @@ test('Qt 6 QML project generator emits Debian, Android, and Material 3 files syn
   assert.ok(byPath.has('src/WhisperTranscriber.cpp'));
   assert.ok(byPath.has('scripts/build-debian.sh'));
   assert.ok(byPath.has('scripts/build-android.sh'));
-  assert.ok(byPath.get('CMakeLists.txt')!.content.includes('SONA_ENABLE_WHISPER'));
+  assert.ok(!byPath.has('android/gradle.properties'));
+
+  const cmake = byPath.get('CMakeLists.txt')!.content;
+  assert.ok(cmake.includes('LANGUAGES C CXX'));
+  assert.ok(cmake.includes('QT_QML_SINGLETON_TYPE TRUE'));
+  assert.ok(cmake.includes('QT_ANDROID_PACKAGE_NAME "org.sona.recorder"'));
+  assert.ok(cmake.includes('BUILD_SHARED_LIBS OFF'));
+  assert.ok(cmake.includes('SONA_ENABLE_WHISPER'));
 });
 
 test('local Whisper transcription generates timestamped segments and enables transcript search', () => {
