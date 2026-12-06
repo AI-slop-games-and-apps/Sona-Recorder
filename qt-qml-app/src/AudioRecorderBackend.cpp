@@ -1,22 +1,33 @@
 #include "AudioRecorderBackend.h"
 #include "RecordingModel.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QMediaDevices>
 #if QT_CONFIG(permissions)
 #include <QPermissions>
 #endif
+#include <QSettings>
 #include <QStandardPaths>
 #include <QtMath>
+#include <cmath>
 
 AudioRecorderBackend::AudioRecorderBackend(RecordingModel *model, QObject *parent)
     : QObject(parent)
     , m_model(model)
 {
+    QSettings settings;
+    m_formatId = settings.value(QStringLiteral("audio/format"), m_formatId).toString();
+    m_sampleRate = settings.value(QStringLiteral("audio/sampleRate"), m_sampleRate).toInt();
+    m_themeSeedId = settings.value(QStringLiteral("theme/seedId"), m_themeSeedId).toString();
+    m_followSystemTheme = settings.value(QStringLiteral("theme/followSystem"), m_followSystemTheme).toBool();
+    m_manualDarkMode = settings.value(QStringLiteral("theme/manualDark"), m_manualDarkMode).toBool();
+
 #ifdef Q_OS_ANDROID
     m_storageDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
                    + QStringLiteral("/recordings");
@@ -37,6 +48,7 @@ AudioRecorderBackend::AudioRecorderBackend(RecordingModel *model, QObject *paren
         if (state == QMediaRecorder::StoppedState) {
             m_meterTimer.stop();
             m_currentLevel = 0.0;
+            m_currentDb = -60;
             emit levelChanged();
 
             if (m_discardRequested && !m_currentOutputPath.isEmpty()) {
@@ -73,9 +85,9 @@ AudioRecorderBackend::AudioRecorderBackend(RecordingModel *model, QObject *paren
     connect(&m_meterTimer, &QTimer::timeout, this, [this]() {
         if (!isRecording() || isPaused())
             return;
-        // Smooth RMS envelope proxy for QML WaveformView when QAudioBufferOutput is attached
         const qreal t = static_cast<qreal>(m_elapsedMs) / 1000.0;
         m_currentLevel = qBound(0.08, 0.25 + 0.55 * qAbs(qSin(t * 4.2)) * (0.6 + 0.4 * qSin(t * 1.7)), 0.96);
+        m_currentDb = qBound(-60, static_cast<int>(qRound(20.0 * std::log10(qMax(0.001, m_currentLevel)))), 0);
         emit levelChanged();
         emit waveformSampleReady(m_currentLevel);
     });
@@ -96,6 +108,15 @@ bool AudioRecorderBackend::isPaused() const
 bool AudioRecorderBackend::isPlaying() const
 {
     return m_player.playbackState() == QMediaPlayer::PlayingState;
+}
+
+QString AudioRecorderBackend::storageShortPath() const
+{
+#ifdef Q_OS_ANDROID
+    return QStringLiteral("AppData/recordings");
+#else
+    return QStringLiteral("~/Music/SonaRecorder");
+#endif
 }
 
 bool AudioRecorderBackend::isAndroid() const
@@ -133,6 +154,14 @@ QStringList AudioRecorderBackend::availableInputDevices() const
     return names;
 }
 
+QString AudioRecorderBackend::activeInputDeviceLabel() const
+{
+    if (m_selectedDeviceIndex >= 0 && m_selectedDeviceIndex < m_inputDevices.size()) {
+        return m_inputDevices.at(m_selectedDeviceIndex).description();
+    }
+    return QStringLiteral("System Microphone");
+}
+
 void AudioRecorderBackend::refreshAudioDevices()
 {
     m_inputDevices = QMediaDevices::audioInputs();
@@ -157,6 +186,7 @@ void AudioRecorderBackend::setFormatId(const QString &formatId)
     if (m_formatId == formatId)
         return;
     m_formatId = formatId;
+    QSettings().setValue(QStringLiteral("audio/format"), m_formatId);
     configureRecorderFormat();
     emit settingsChanged();
 }
@@ -166,8 +196,36 @@ void AudioRecorderBackend::setSampleRate(int rate)
     if (m_sampleRate == rate)
         return;
     m_sampleRate = rate;
+    QSettings().setValue(QStringLiteral("audio/sampleRate"), m_sampleRate);
     configureRecorderFormat();
     emit settingsChanged();
+}
+
+void AudioRecorderBackend::setThemeSeedId(const QString &seedId)
+{
+    if (m_themeSeedId == seedId)
+        return;
+    m_themeSeedId = seedId;
+    QSettings().setValue(QStringLiteral("theme/seedId"), m_themeSeedId);
+    emit themeSettingsChanged();
+}
+
+void AudioRecorderBackend::setFollowSystemTheme(bool follow)
+{
+    if (m_followSystemTheme == follow)
+        return;
+    m_followSystemTheme = follow;
+    QSettings().setValue(QStringLiteral("theme/followSystem"), m_followSystemTheme);
+    emit themeSettingsChanged();
+}
+
+void AudioRecorderBackend::setManualDarkMode(bool dark)
+{
+    if (m_manualDarkMode == dark)
+        return;
+    m_manualDarkMode = dark;
+    QSettings().setValue(QStringLiteral("theme/manualDark"), m_manualDarkMode);
+    emit themeSettingsChanged();
 }
 
 void AudioRecorderBackend::configureRecorderFormat()
@@ -290,19 +348,33 @@ void AudioRecorderBackend::togglePlayback(const QString &filePath)
         m_activePlaybackPath = filePath;
         m_player.setSource(QUrl::fromLocalFile(filePath));
     }
+    m_player.setPlaybackRate(m_playbackRate);
     m_player.play();
     emit playbackChanged();
 }
 
 void AudioRecorderBackend::seekPlayback(qint64 positionMs)
 {
-    m_player.setPosition(positionMs);
+    m_player.setPosition(qMax<qint64>(0, positionMs));
 }
 
 void AudioRecorderBackend::stopPlayback()
 {
     m_player.stop();
     m_activePlaybackPath.clear();
+    emit playbackChanged();
+}
+
+void AudioRecorderBackend::cyclePlaybackRate()
+{
+    if (m_playbackRate < 1.25)
+        m_playbackRate = 1.5;
+    else if (m_playbackRate < 1.75)
+        m_playbackRate = 2.0;
+    else
+        m_playbackRate = 1.0;
+
+    m_player.setPlaybackRate(m_playbackRate);
     emit playbackChanged();
 }
 
@@ -313,7 +385,13 @@ void AudioRecorderBackend::renameRecording(const QString &filePath, const QStrin
         return;
     const QString sanitized = newTitle.trimmed().replace(QStringLiteral("/"), QStringLiteral("-"));
     const QString targetPath = info.absolutePath() + QLatin1Char('/') + sanitized + QLatin1Char('.') + info.suffix();
+    if (targetPath == filePath)
+        return;
     if (QFile::rename(filePath, targetPath)) {
+        const QString oldTranscript = filePath + QStringLiteral(".sona-transcript.txt");
+        if (QFile::exists(oldTranscript)) {
+            QFile::rename(oldTranscript, targetPath + QStringLiteral(".sona-transcript.txt"));
+        }
         if (m_activePlaybackPath == filePath)
             stopPlayback();
         m_model->scanDirectory(m_storageDir);
@@ -324,6 +402,19 @@ void AudioRecorderBackend::deleteRecording(const QString &filePath)
 {
     if (m_activePlaybackPath == filePath)
         stopPlayback();
+    QFile::remove(filePath + QStringLiteral(".sona-transcript.txt"));
     if (QFile::remove(filePath))
         m_model->scanDirectory(m_storageDir);
+}
+
+void AudioRecorderBackend::copyToClipboard(const QString &text)
+{
+    if (QClipboard *cb = QGuiApplication::clipboard()) {
+        cb->setText(text);
+    }
+}
+
+void AudioRecorderBackend::refreshLibrary()
+{
+    m_model->scanDirectory(m_storageDir);
 }

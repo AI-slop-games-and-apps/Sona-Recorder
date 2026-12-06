@@ -24,18 +24,27 @@ class AudioRecorderBackend : public QObject
     Q_PROPERTY(qint64 elapsedMs READ elapsedMs NOTIFY elapsedMsChanged)
     Q_PROPERTY(qint64 playbackPositionMs READ playbackPositionMs NOTIFY playbackChanged)
     Q_PROPERTY(qint64 playbackDurationMs READ playbackDurationMs NOTIFY playbackChanged)
+    Q_PROPERTY(qreal playbackRate READ playbackRate NOTIFY playbackChanged)
     Q_PROPERTY(QString activePlaybackPath READ activePlaybackPath NOTIFY playbackChanged)
     Q_PROPERTY(qreal currentLevel READ currentLevel NOTIFY levelChanged)
+    Q_PROPERTY(int currentDb READ currentDb NOTIFY levelChanged)
     Q_PROPERTY(QString formatId READ formatId WRITE setFormatId NOTIFY settingsChanged)
     Q_PROPERTY(int sampleRate READ sampleRate WRITE setSampleRate NOTIFY settingsChanged)
     Q_PROPERTY(QString storageDirectory READ storageDirectory CONSTANT)
+    Q_PROPERTY(QString storageShortPath READ storageShortPath CONSTANT)
     Q_PROPERTY(bool isAndroid READ isAndroid CONSTANT)
     Q_PROPERTY(QString platformId READ platformId CONSTANT)
     Q_PROPERTY(QString platformLabel READ platformLabel CONSTANT)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
     Q_PROPERTY(QStringList availableInputDevices READ availableInputDevices NOTIFY devicesChanged)
     Q_PROPERTY(int selectedDeviceIndex READ selectedDeviceIndex WRITE setSelectedDeviceIndex NOTIFY devicesChanged)
+    Q_PROPERTY(QString activeInputDeviceLabel READ activeInputDeviceLabel NOTIFY devicesChanged)
     Q_PROPERTY(QVariantList currentMarkers READ currentMarkers NOTIFY markersChanged)
+
+    // Persisted theme settings
+    Q_PROPERTY(QString themeSeedId READ themeSeedId WRITE setThemeSeedId NOTIFY themeSettingsChanged)
+    Q_PROPERTY(bool followSystemTheme READ followSystemTheme WRITE setFollowSystemTheme NOTIFY themeSettingsChanged)
+    Q_PROPERTY(bool manualDarkMode READ manualDarkMode WRITE setManualDarkMode NOTIFY themeSettingsChanged)
 
 public:
     explicit AudioRecorderBackend(RecordingModel *model, QObject *parent = nullptr);
@@ -46,22 +55,33 @@ public:
     qint64 elapsedMs() const { return m_elapsedMs; }
     qint64 playbackPositionMs() const { return m_player.position(); }
     qint64 playbackDurationMs() const { return m_player.duration(); }
+    qreal playbackRate() const { return m_playbackRate; }
     QString activePlaybackPath() const { return m_activePlaybackPath; }
     qreal currentLevel() const { return m_currentLevel; }
+    int currentDb() const { return m_currentDb; }
     QString formatId() const { return m_formatId; }
     int sampleRate() const { return m_sampleRate; }
     QString storageDirectory() const { return m_storageDir; }
+    QString storageShortPath() const;
     bool isAndroid() const;
     QString platformId() const;
     QString platformLabel() const;
     QString errorMessage() const { return m_errorMessage; }
     QStringList availableInputDevices() const;
     int selectedDeviceIndex() const { return m_selectedDeviceIndex; }
+    QString activeInputDeviceLabel() const;
     QVariantList currentMarkers() const { return m_markers; }
+
+    QString themeSeedId() const { return m_themeSeedId; }
+    bool followSystemTheme() const { return m_followSystemTheme; }
+    bool manualDarkMode() const { return m_manualDarkMode; }
 
     void setFormatId(const QString &formatId);
     void setSampleRate(int rate);
     void setSelectedDeviceIndex(int index);
+    void setThemeSeedId(const QString &seedId);
+    void setFollowSystemTheme(bool follow);
+    void setManualDarkMode(bool dark);
 
 public slots:
     void startRecording();
@@ -74,8 +94,11 @@ public slots:
     void togglePlayback(const QString &filePath);
     void seekPlayback(qint64 positionMs);
     void stopPlayback();
+    void cyclePlaybackRate();
     void renameRecording(const QString &filePath, const QString &newTitle);
     void deleteRecording(const QString &filePath);
+    void copyToClipboard(const QString &text);
+    void refreshLibrary();
 
 signals:
     void stateChanged();
@@ -83,6 +106,7 @@ signals:
     void levelChanged();
     void playbackChanged();
     void settingsChanged();
+    void themeSettingsChanged();
     void devicesChanged();
     void markersChanged();
     void errorMessageChanged();
@@ -106,13 +130,19 @@ private:
     int m_selectedDeviceIndex = 0;
 
     QString m_formatId = QStringLiteral("wav");
-    int m_sampleRate = 44100;
+    int m_sampleRate = 48000;
+    QString m_themeSeedId = QStringLiteral("teal");
+    bool m_followSystemTheme = true;
+    bool m_manualDarkMode = false;
+
     QString m_storageDir;
     QString m_currentOutputPath;
     QString m_activePlaybackPath;
     QString m_errorMessage;
     qint64 m_elapsedMs = 0;
     qreal m_currentLevel = 0.0;
+    int m_currentDb = -60;
+    qreal m_playbackRate = 1.0;
     QVariantList m_markers;
     bool m_discardRequested = false;
 };

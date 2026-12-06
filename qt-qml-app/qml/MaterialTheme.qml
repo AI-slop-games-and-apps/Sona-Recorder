@@ -5,48 +5,278 @@ QtObject {
     id: root
 
     // Syncs with Debian (xdg-desktop-portal / KDE / GNOME) & Android 12+ (Material You)
+    property string seedId: "teal"
     property bool followSystemTheme: true
     property bool manualDarkMode: false
     readonly property bool systemDark: Application.styleHints.colorScheme === Qt.ColorScheme.Dark
     readonly property bool darkMode: followSystemTheme ? systemDark : manualDarkMode
-    readonly property string seedName: followSystemTheme ? "System Palette" : "Deep Teal"
 
     property SystemPalette sysPalette: SystemPalette {
         colorGroup: SystemPalette.Active
     }
     readonly property color systemAccent: sysPalette.accent
 
+    readonly property var seedMap: ({
+    "teal": {
+        "id": "teal",
+        "label": "Deep Teal",
+        "swatch": "#006874",
+        "qtMaterialAccent": "Material.Teal",
+        "light": {
+            "surface": "#F7F9FA",
+            "surfaceLow": "#EFF3F5",
+            "surfaceContainer": "#E7ECEF",
+            "surfaceHigh": "#DFE6EA",
+            "surfaceElevated": "#FFFFFF",
+            "onSurface": "#141C21",
+            "onSurfaceVariant": "#4A5760",
+            "outline": "#707D86",
+            "outlineVariant": "#CFD8DE",
+            "primary": "#006874",
+            "onPrimary": "#FFFFFF",
+            "primaryContainer": "#CFEFF4",
+            "onPrimaryContainer": "#00363D",
+            "secondaryContainer": "#DBE6EB",
+            "onSecondaryContainer": "#1F333B",
+            "record": "#C62828",
+            "onRecord": "#FFFFFF",
+            "recordContainer": "#FFDAD6",
+            "onRecordContainer": "#410002"
+        },
+        "dark": {
+            "surface": "#0F1417",
+            "surfaceLow": "#151B1F",
+            "surfaceContainer": "#1C2328",
+            "surfaceHigh": "#242D33",
+            "surfaceElevated": "#192025",
+            "onSurface": "#E3EBEF",
+            "onSurfaceVariant": "#A6B4BD",
+            "outline": "#7E8D96",
+            "outlineVariant": "#303C44",
+            "primary": "#67D4E4",
+            "onPrimary": "#00363D",
+            "primaryContainer": "#004F58",
+            "onPrimaryContainer": "#CFEFF4",
+            "secondaryContainer": "#273840",
+            "onSecondaryContainer": "#D3E5EC",
+            "record": "#EF4444",
+            "onRecord": "#FFFFFF",
+            "recordContainer": "#5C1414",
+            "onRecordContainer": "#FFDAD6"
+        }
+    },
+    "indigo": {
+        "id": "indigo",
+        "label": "Slate Indigo",
+        "swatch": "#3B5BA9",
+        "qtMaterialAccent": "Material.Indigo",
+        "light": {
+            "surface": "#F8F9FC",
+            "surfaceLow": "#F0F2F8",
+            "surfaceContainer": "#E8ECF4",
+            "surfaceHigh": "#DFE4F0",
+            "surfaceElevated": "#FFFFFF",
+            "onSurface": "#171B26",
+            "onSurfaceVariant": "#4D5566",
+            "outline": "#737B8C",
+            "outlineVariant": "#D2D7E3",
+            "primary": "#3B5BA9",
+            "onPrimary": "#FFFFFF",
+            "primaryContainer": "#DAE2FF",
+            "onPrimaryContainer": "#0D2663",
+            "secondaryContainer": "#E0E4F2",
+            "onSecondaryContainer": "#252E47",
+            "record": "#C62828",
+            "onRecord": "#FFFFFF",
+            "recordContainer": "#FFDAD6",
+            "onRecordContainer": "#410002"
+        },
+        "dark": {
+            "surface": "#11131A",
+            "surfaceLow": "#171A23",
+            "surfaceContainer": "#1E222D",
+            "surfaceHigh": "#262B38",
+            "surfaceElevated": "#1B1F29",
+            "onSurface": "#E4E7F2",
+            "onSurfaceVariant": "#AAB1C4",
+            "outline": "#828A9E",
+            "outlineVariant": "#33394A",
+            "primary": "#ADC6FF",
+            "onPrimary": "#0D2663",
+            "primaryContainer": "#23428F",
+            "onPrimaryContainer": "#DAE2FF",
+            "secondaryContainer": "#2D344A",
+            "onSecondaryContainer": "#DBE1F5",
+            "record": "#EF4444",
+            "onRecord": "#FFFFFF",
+            "recordContainer": "#5C1414",
+            "onRecordContainer": "#FFDAD6"
+        }
+    },
+    "forest": {
+        "id": "forest",
+        "label": "Pine Sage",
+        "swatch": "#2B6A45",
+        "qtMaterialAccent": "Material.Green",
+        "light": {
+            "surface": "#F7FAF7",
+            "surfaceLow": "#EEF4F0",
+            "surfaceContainer": "#E6EEE8",
+            "surfaceHigh": "#DDE7E0",
+            "surfaceElevated": "#FFFFFF",
+            "onSurface": "#151E18",
+            "onSurfaceVariant": "#49584E",
+            "outline": "#6E7F74",
+            "outlineVariant": "#CEDAD2",
+            "primary": "#2B6A45",
+            "onPrimary": "#FFFFFF",
+            "primaryContainer": "#C8F1D5",
+            "onPrimaryContainer": "#07391E",
+            "secondaryContainer": "#DCE7DF",
+            "onSecondaryContainer": "#203528",
+            "record": "#C62828",
+            "onRecord": "#FFFFFF",
+            "recordContainer": "#FFDAD6",
+            "onRecordContainer": "#410002"
+        },
+        "dark": {
+            "surface": "#0F1511",
+            "surfaceLow": "#151C18",
+            "surfaceContainer": "#1C2520",
+            "surfaceHigh": "#242F29",
+            "surfaceElevated": "#19211C",
+            "onSurface": "#E2ECE5",
+            "onSurfaceVariant": "#A4B5AA",
+            "outline": "#7C8E82",
+            "outlineVariant": "#303E35",
+            "primary": "#8CD7A7",
+            "onPrimary": "#07391E",
+            "primaryContainer": "#15522F",
+            "onPrimaryContainer": "#C8F1D5",
+            "secondaryContainer": "#283B2F",
+            "onSecondaryContainer": "#D4E6DA",
+            "record": "#EF4444",
+            "onRecord": "#FFFFFF",
+            "recordContainer": "#5C1414",
+            "onRecordContainer": "#FFDAD6"
+        }
+    },
+    "cobalt": {
+        "id": "cobalt",
+        "label": "Nordic Cobalt",
+        "swatch": "#1D5FA7",
+        "qtMaterialAccent": "Material.Blue",
+        "light": {
+            "surface": "#F7F9FC",
+            "surfaceLow": "#EEF3F8",
+            "surfaceContainer": "#E6ECF3",
+            "surfaceHigh": "#DDE5EE",
+            "surfaceElevated": "#FFFFFF",
+            "onSurface": "#151C24",
+            "onSurfaceVariant": "#4A5663",
+            "outline": "#707D8B",
+            "outlineVariant": "#CFD8E2",
+            "primary": "#1D5FA7",
+            "onPrimary": "#FFFFFF",
+            "primaryContainer": "#D4E6FF",
+            "onPrimaryContainer": "#002B57",
+            "secondaryContainer": "#DCE5F0",
+            "onSecondaryContainer": "#1F3144",
+            "record": "#C62828",
+            "onRecord": "#FFFFFF",
+            "recordContainer": "#FFDAD6",
+            "onRecordContainer": "#410002"
+        },
+        "dark": {
+            "surface": "#0F141A",
+            "surfaceLow": "#151B22",
+            "surfaceContainer": "#1C242D",
+            "surfaceHigh": "#242E39",
+            "surfaceElevated": "#182028",
+            "onSurface": "#E3EAF2",
+            "onSurfaceVariant": "#A6B3C2",
+            "outline": "#7E8D9D",
+            "outlineVariant": "#303D4B",
+            "primary": "#9ECAFF",
+            "onPrimary": "#002B57",
+            "primaryContainer": "#0C4786",
+            "onPrimaryContainer": "#D4E6FF",
+            "secondaryContainer": "#273647",
+            "onSecondaryContainer": "#D3E1F0",
+            "record": "#EF4444",
+            "onRecord": "#FFFFFF",
+            "recordContainer": "#5C1414",
+            "onRecordContainer": "#FFDAD6"
+        }
+    }
+})
+    readonly property var currentSeed: seedMap[seedId] || seedMap["teal"]
+    readonly property var scheme: darkMode ? currentSeed.dark : currentSeed.light
+    readonly property string seedName: followSystemTheme ? "System Palette" : currentSeed.label
+
     // Material 3 Tonal Surfaces
-    readonly property color surface: darkMode ? "#0F1417" : "#F7F9FA"
-    readonly property color surfaceContainerLow: darkMode ? "#151B1F" : "#EFF3F5"
-    readonly property color surfaceContainer: darkMode ? "#1C2328" : "#E7ECEF"
-    readonly property color surfaceContainerHigh: darkMode ? "#242D33" : "#DFE6EA"
-    readonly property color onSurface: darkMode ? "#E3EBEF" : "#141C21"
-    readonly property color onSurfaceVariant: darkMode ? "#A6B4BD" : "#4A5760"
-    readonly property color outlineVariant: darkMode ? "#303C44" : "#CFD8DE"
+    readonly property color surface: scheme.surface
+    readonly property color surfaceContainerLow: scheme.surfaceLow
+    readonly property color surfaceContainer: scheme.surfaceContainer
+    readonly property color surfaceContainerHigh: scheme.surfaceHigh
+    readonly property color surfaceElevated: scheme.surfaceElevated
+    readonly property color onSurface: scheme.onSurface
+    readonly property color onSurfaceVariant: scheme.onSurfaceVariant
+    readonly property color outline: scheme.outline
+    readonly property color outlineVariant: scheme.outlineVariant
 
     // Primary & Accent Roles (follows QPalette::Accent when followSystemTheme is enabled)
     readonly property color primary: followSystemTheme
-        ? (darkMode ? Qt.lighter(systemAccent, 1.35) : Qt.darker(systemAccent, 1.05))
-        : (darkMode ? "#67D4E4" : "#006874")
+        ? (darkMode ? Qt.lighter(systemAccent, 1.38) : Qt.darker(systemAccent, 1.08))
+        : scheme.primary
     readonly property color onPrimary: followSystemTheme
         ? (darkMode ? Qt.darker(systemAccent, 3.2) : "#FFFFFF")
-        : (darkMode ? "#00363D" : "#FFFFFF")
+        : scheme.onPrimary
     readonly property color primaryContainer: followSystemTheme
-        ? (darkMode ? Qt.darker(systemAccent, 1.9) : Qt.tint("#FFFFFF", Qt.rgba(systemAccent.r, systemAccent.g, systemAccent.b, 0.18)))
-        : (darkMode ? "#004F58" : "#CFEFF4")
+        ? (darkMode ? Qt.darker(systemAccent, 1.95) : Qt.tint("#FFFFFF", Qt.rgba(systemAccent.r, systemAccent.g, systemAccent.b, 0.18)))
+        : scheme.primaryContainer
     readonly property color onPrimaryContainer: followSystemTheme
-        ? (darkMode ? Qt.lighter(systemAccent, 1.8) : Qt.darker(systemAccent, 2.2))
-        : (darkMode ? "#CFEFF4" : "#00363D")
+        ? (darkMode ? Qt.lighter(systemAccent, 1.85) : Qt.darker(systemAccent, 2.3))
+        : scheme.onPrimaryContainer
+
+    readonly property color secondaryContainer: scheme.secondaryContainer
+    readonly property color onSecondaryContainer: scheme.onSecondaryContainer
 
     // Recording Semantic Roles
-    readonly property color record: darkMode ? "#EF4444" : "#C62828"
-    readonly property color onRecord: darkMode ? "#FFFFFF" : "#FFFFFF"
-    readonly property color recordContainer: darkMode ? "#5C1414" : "#FFDAD6"
-    readonly property color onRecordContainer: darkMode ? "#FFDAD6" : "#410002"
+    readonly property color record: scheme.record
+    readonly property color onRecord: scheme.onRecord
+    readonly property color recordContainer: scheme.recordContainer
+    readonly property color onRecordContainer: scheme.onRecordContainer
 
     // Material 3 Shape Scale
+    readonly property int radiusSmall: 12
     readonly property int radiusMedium: 16
     readonly property int radiusLarge: 24
     readonly property int radiusExtraLarge: 28
+
+    function formatTimer(ms) {
+        const clamped = Math.max(0, Math.floor(ms))
+        const totalSec = Math.floor(clamped / 1000)
+        const min = Math.floor(totalSec / 60)
+        const sec = totalSec % 60
+        const tenths = Math.floor((clamped % 1000) / 100)
+        return String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0") + "." + tenths
+    }
+
+    function formatShortDuration(ms) {
+        const totalSec = Math.max(0, Math.floor(ms / 1000))
+        const hours = Math.floor(totalSec / 3600)
+        const min = Math.floor((totalSec % 3600) / 60)
+        const sec = totalSec % 60
+        if (hours > 0) {
+            return hours + ":" + String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0")
+        }
+        return String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0")
+    }
+
+    function formatFileSize(bytes) {
+        if (bytes < 1024) return bytes + " B"
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB"
+        return (bytes / (1024 * 1024)).toFixed(2) + " MB"
+    }
 }

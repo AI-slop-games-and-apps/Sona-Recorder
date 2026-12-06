@@ -141,26 +141,49 @@ test('Qt 6 QML project generator emits Debian, Android, and Material 3 files syn
   assert.ok(byPath.has('CMakeLists.txt'));
   assert.ok(byPath.has('qml/Main.qml'));
   assert.ok(byPath.has('qml/MaterialTheme.qml'));
+  assert.ok(byPath.has('qml/SonaIcon.qml'));
+  assert.ok(byPath.has('qml/WaveformView.qml'));
+  assert.ok(byPath.has('qml/RecordingsPage.qml'));
+  assert.ok(byPath.has('qml/SettingsSheet.qml'));
+  assert.ok(byPath.has('qml/WhisperModal.qml'));
   assert.ok(byPath.has('src/AudioRecorderBackend.cpp'));
   assert.ok(byPath.has('android/AndroidManifest.xml'));
   assert.ok(byPath.has('debian/control'));
 
   const themeFile = byPath.get('qml/MaterialTheme.qml')!.content;
+  assert.ok(themeFile.includes('property string seedId: "indigo"'));
   assert.ok(themeFile.includes('property bool followSystemTheme: true'));
   assert.ok(themeFile.includes('property bool manualDarkMode: true'));
   assert.ok(themeFile.includes('Application.styleHints.colorScheme'));
   assert.ok(themeFile.includes('sysPalette.accent'));
   assert.ok(themeFile.includes(MATERIAL_THEME_SEEDS.indigo.dark.primary));
+  assert.ok(themeFile.includes(MATERIAL_THEME_SEEDS.teal.light.primary));
 
   const settingsSheet = byPath.get('qml/SettingsSheet.qml')!.content;
   assert.ok(settingsSheet.includes('Follow System Theme & Accent'));
+  assert.ok(settingsSheet.includes('Storage Policy'));
+  assert.ok(settingsSheet.includes('Deep Teal'));
 
   const mainQml = byPath.get('qml/Main.qml')!.content;
   assert.ok(mainQml.includes('recorderBackend.isAndroid'));
+  assert.ok(mainQml.includes('Recent Recordings'));
+  assert.ok(mainQml.includes('Start recording'));
+
+  const recordingsQml = byPath.get('qml/RecordingsPage.qml')!.content;
+  assert.ok(recordingsQml.includes('Recording Details'));
+  assert.ok(recordingsQml.includes('Brief view'));
+  assert.ok(recordingsQml.includes('Expanded view'));
+
+  const whisperModalQml = byPath.get('qml/WhisperModal.qml')!.content;
+  assert.ok(whisperModalQml.includes('100% Local · No Audio Cloud Upload'));
 
   const backendCpp = byPath.get('src/AudioRecorderBackend.cpp')!.content;
   assert.ok(backendCpp.includes('bool AudioRecorderBackend::isAndroid() const'));
   assert.ok(backendCpp.includes('#if QT_CONFIG(permissions)'));
+  assert.ok(backendCpp.includes('cyclePlaybackRate'));
+
+  const whisperCpp = byPath.get('src/WhisperTranscriber.cpp')!.content;
+  assert.ok(whisperCpp.includes('whisper_full(ctx'));
 
   const manifest = byPath.get('android/AndroidManifest.xml')!.content;
   assert.ok(manifest.includes('android.permission.RECORD_AUDIO'));
@@ -184,6 +207,8 @@ test('Qt 6 QML project generator emits Debian, Android, and Material 3 files syn
   const cmake = byPath.get('CMakeLists.txt')!.content;
   assert.ok(cmake.includes('LANGUAGES C CXX'));
   assert.ok(cmake.includes('QT_QML_SINGLETON_TYPE TRUE'));
+  assert.ok(cmake.includes('qml/SonaIcon.qml'));
+  assert.ok(cmake.includes('qml/WhisperModal.qml'));
   assert.ok(cmake.includes('QT_ANDROID_PACKAGE_NAME "org.sona.recorder"'));
   assert.ok(cmake.includes('BUILD_SHARED_LIBS OFF'));
   assert.ok(cmake.includes('SONA_ENABLE_WHISPER'));

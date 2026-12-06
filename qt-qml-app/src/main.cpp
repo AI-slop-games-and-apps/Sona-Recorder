@@ -2,7 +2,6 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
-#include <QIcon>
 
 #include "AudioRecorderBackend.h"
 #include "RecordingModel.h"

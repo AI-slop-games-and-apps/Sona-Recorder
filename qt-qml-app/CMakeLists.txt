@@ -40,9 +40,11 @@ qt_add_qml_module(sona-recorder
     QML_FILES
         qml/Main.qml
         qml/MaterialTheme.qml
+        qml/SonaIcon.qml
         qml/WaveformView.qml
         qml/RecordingsPage.qml
         qml/SettingsSheet.qml
+        qml/WhisperModal.qml
     RESOURCES
         qtquickcontrols2.conf
 )
