@@ -478,11 +478,15 @@ export default function App() {
             config={qtConfig}
             onExportZip={handleExportZip}
             exportConfirmed={exportConfirmed}
+            onBack={() => setDestination('record')}
           />
         )}
 
         {destination === 'build-guide' && (
-          <BuildGuideView initialPlatform={platform} />
+          <BuildGuideView
+            initialPlatform={platform}
+            onBack={() => setDestination('record')}
+          />
         )}
       </main>
 

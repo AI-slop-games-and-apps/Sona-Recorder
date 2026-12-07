@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { ArrowLeft, Check, Copy } from 'lucide-react';
 import type { TargetPlatform } from '../utils/audioLogic';
 
 interface BuildGuideViewProps {
   initialPlatform: TargetPlatform;
+  onBack?: () => void;
 }
 
 interface CommandBlock {
@@ -109,7 +110,7 @@ const PLATFORM_MATRIX = [
   },
 ];
 
-export function BuildGuideView({ initialPlatform }: BuildGuideViewProps) {
+export function BuildGuideView({ initialPlatform, onBack }: BuildGuideViewProps) {
   const [selectedPlatform, setSelectedPlatform] = useState<TargetPlatform>(initialPlatform);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -127,6 +128,18 @@ export function BuildGuideView({ initialPlatform }: BuildGuideViewProps) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:px-8 md:pb-10">
+      {onBack && (
+        <div className="mb-4">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[var(--m3-surface-low)] px-4 text-sm font-semibold text-[var(--m3-on-surface)] transition-colors hover:bg-[var(--m3-surface-container)]"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Back to Recorder</span>
+          </button>
+        </div>
+      )}
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--m3-on-surface)]">

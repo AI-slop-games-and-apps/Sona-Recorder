@@ -459,10 +459,32 @@ export function SettingsModal({
             >
               <div className="min-w-0">
                 <p className="text-base font-semibold text-[var(--m3-on-surface)]">
-                  Sources
+                  Qt QML Sources
                 </p>
                 <p className="mt-0.5 text-sm text-[var(--m3-on-surface-variant)] leading-snug">
-                  Browse the Qt 6 / QML &amp; C++ project source files.
+                  Browse and export the Qt 6 / QML &amp; C++ project source files.
+                </p>
+              </div>
+              <ChevronRight
+                className="h-5 w-5 shrink-0 text-[var(--m3-on-surface-variant)]"
+                aria-hidden="true"
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenBuildGuide();
+              }}
+              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--m3-surface-container)]/75"
+            >
+              <div className="min-w-0">
+                <p className="text-base font-semibold text-[var(--m3-on-surface)]">
+                  Build Guide
+                </p>
+                <p className="mt-0.5 text-sm text-[var(--m3-on-surface-variant)] leading-snug">
+                  Step-by-step Debian (.deb) and Android (.apk) build instructions.
                 </p>
               </div>
               <ChevronRight

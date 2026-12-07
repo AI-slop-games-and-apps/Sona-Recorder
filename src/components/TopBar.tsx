@@ -11,11 +11,9 @@ interface TopBarProps {
   onOpenSettings: () => void;
 }
 
-const DESKTOP_NAV_ITEMS: Array<{ id: AppDestination; label: string }> = [
+const DESKTOP_NAV_ITEMS: Array<{ id: 'record' | 'recordings'; label: string }> = [
   { id: 'record', label: 'Recorder' },
   { id: 'recordings', label: 'Library' },
-  { id: 'qt-code', label: 'Qt QML' },
-  { id: 'build-guide', label: 'Build Guide' },
 ];
 
 const MOBILE_NAV_ITEMS: Array<{ id: 'record' | 'recordings'; label: string }> = [

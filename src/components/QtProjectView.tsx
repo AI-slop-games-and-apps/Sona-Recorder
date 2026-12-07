@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Download, FileCode2 } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Download, FileCode2 } from 'lucide-react';
 import {
   type QtFileGroup,
   type QtProjectConfig,
@@ -12,6 +12,7 @@ interface QtProjectViewProps {
   config: QtProjectConfig;
   onExportZip: () => void;
   exportConfirmed: boolean;
+  onBack?: () => void;
 }
 
 const GROUP_LABELS: Record<QtFileGroup, string> = {
@@ -24,6 +25,7 @@ export function QtProjectView({
   config,
   onExportZip,
   exportConfirmed,
+  onBack,
 }: QtProjectViewProps) {
   const files = useMemo(() => generateQtProjectFiles(config), [config]);
   const [selectedPath, setSelectedPath] = useState<string>('qml/Main.qml');
@@ -73,6 +75,18 @@ export function QtProjectView({
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:px-8 md:pb-10">
+      {onBack && (
+        <div className="mb-4">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[var(--m3-surface-low)] px-4 text-sm font-semibold text-[var(--m3-on-surface)] transition-colors hover:bg-[var(--m3-surface-container)]"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Back to Recorder</span>
+          </button>
+        </div>
+      )}
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--m3-on-surface)]">
