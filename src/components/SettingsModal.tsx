@@ -241,7 +241,7 @@ export function SettingsModal({
                       : 'bg-[var(--m3-surface-low)] text-[var(--m3-on-surface-variant)] hover:bg-[var(--m3-surface-container)]'
                   }`}
                 >
-                  Live Microphone (Auto)
+                  Live Microphone
                 </button>
                 <button
                   type="button"
@@ -256,6 +256,9 @@ export function SettingsModal({
                   Acoustic Test Signal
                 </button>
               </div>
+              <p className="mt-1.5 text-xs text-[var(--m3-on-surface-variant)]">
+                Live Microphone records real device audio only. Choose Acoustic Test Signal to test playback without a mic.
+              </p>
             </div>
           </div>
         )}

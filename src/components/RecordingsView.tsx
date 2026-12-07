@@ -32,6 +32,8 @@ interface RecordingsViewProps {
   activeWhisperModel: WhisperModelId | null;
   transcribingId: string | null;
   transcribeProgress: number;
+  transcribeStatus?: string | null;
+  transcribeError?: { recordingId: string; message: string } | null;
   onStartNewRecording: () => void;
   onTogglePlay: (item: RecordingItem) => void;
   onSeek: (timeMs: number) => void;
@@ -58,6 +60,8 @@ export function RecordingsView({
   activeWhisperModel,
   transcribingId,
   transcribeProgress,
+  transcribeStatus,
+  transcribeError,
   onStartNewRecording,
   onTogglePlay,
   onSeek,
@@ -130,6 +134,10 @@ export function RecordingsView({
         playbackRate={playbackRate}
         isTranscribing={transcribingId === selectedDetailItem.id}
         transcribeProgress={transcribingId === selectedDetailItem.id ? transcribeProgress : 0}
+        transcribeStatus={transcribingId === selectedDetailItem.id ? transcribeStatus : null}
+        transcribeError={
+          transcribeError?.recordingId === selectedDetailItem.id ? transcribeError.message : null
+        }
         activeWhisperModel={activeWhisperModel}
         onBack={() => setSelectedDetailId(null)}
         onTogglePlay={onTogglePlay}
@@ -468,6 +476,10 @@ export function RecordingsView({
               showTranscribe
               isTranscribing={transcribingId === item.id}
               transcribeProgress={transcribingId === item.id ? transcribeProgress : 0}
+              transcribeStatus={transcribingId === item.id ? transcribeStatus : null}
+              transcribeError={
+                transcribeError?.recordingId === item.id ? transcribeError.message : null
+              }
               onTogglePlay={onTogglePlay}
               onSeek={onSeek}
               onCyclePlaybackRate={onCyclePlaybackRate}

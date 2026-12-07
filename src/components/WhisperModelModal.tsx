@@ -13,6 +13,8 @@ interface WhisperModelModalProps {
   activeModel: WhisperModelId | null;
   downloadingModel: WhisperModelId | null;
   downloadProgress: number;
+  downloadStatus?: string | null;
+  downloadError?: string | null;
   onConfirmModel: (modelId: WhisperModelId) => void;
   onClose: () => void;
 }
@@ -24,14 +26,16 @@ export function WhisperModelModal({
   activeModel,
   downloadingModel,
   downloadProgress,
+  downloadStatus,
+  downloadError,
   onConfirmModel,
   onClose,
 }: WhisperModelModalProps) {
-  const [selectedId, setSelectedId] = useState<WhisperModelId>(activeModel ?? 'base');
+  const [selectedId, setSelectedId] = useState<WhisperModelId>(activeModel ?? 'tiny');
 
   useEffect(() => {
     if (open) {
-      setSelectedId(activeModel ?? 'base');
+      setSelectedId(activeModel ?? 'tiny');
     }
   }, [open, activeModel]);
 
@@ -114,7 +118,7 @@ export function WhisperModelModal({
                 100% Local · No Audio Cloud Upload
               </p>
               <p className="mt-1 opacity-90">
-                Runs completely offline on your device via <span className="font-mono-tabular">whisper.cpp</span> (free, open-source MIT). Your recordings never leave your Debian PC or Android phone—only the one-time model file is downloaded.
+                Runs completely locally inside your browser via <span className="font-mono-tabular">ONNX WebAssembly</span> (and <span className="font-mono-tabular">whisper.cpp</span> on Debian/Android). Your audio never leaves your device—only the one-time open-source Whisper model is downloaded and cached offline.
               </p>
             </div>
           </div>
@@ -128,7 +132,7 @@ export function WhisperModelModal({
             </p>
             <span className="inline-flex items-center gap-1 text-xs text-[var(--m3-on-surface-variant)]">
               <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Offline GGML</span>
+              <span>Offline ONNX</span>
             </span>
           </div>
 
@@ -183,11 +187,11 @@ export function WhisperModelModal({
 
                     <div className="mt-1.5 flex items-center gap-2 text-[11px] font-medium">
                       <span className="font-mono-tabular text-[var(--m3-on-surface-variant)]">
-                        {model.fileName}
+                        {model.hfModelId}
                       </span>
                       {isInstalled ? (
                         <span className="text-[var(--m3-primary)] font-semibold">
-                          · Installed locally
+                          · Cached locally
                         </span>
                       ) : model.recommended ? (
                         <span className="text-[var(--m3-primary)] font-semibold">
@@ -202,15 +206,29 @@ export function WhisperModelModal({
           </div>
         </div>
 
+        {/* Download Error Alert */}
+        {downloadError && !isDownloading && (
+          <p
+            role="alert"
+            data-testid="whisper-download-error"
+            className="mb-4 rounded-2xl bg-[var(--m3-record-container)] px-4 py-3 text-xs font-medium leading-relaxed text-[var(--m3-on-record-container)]"
+          >
+            {downloadError}
+          </p>
+        )}
+
         {/* Download Progress Indicator */}
         {isDownloading && activeDownloadSpec && (
           <div
             aria-live="polite"
+            data-testid="whisper-download-progress"
             className="mb-4 rounded-2xl bg-[var(--m3-surface-low)] p-3.5"
           >
             <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--m3-on-surface)]">
-              <span>Downloading {activeDownloadSpec.fileName}…</span>
-              <span className="font-mono-tabular">
+              <span className="truncate">
+                {downloadStatus || `Downloading ${activeDownloadSpec.name}…`}
+              </span>
+              <span className="font-mono-tabular shrink-0">
                 {downloadProgress}% ({downloadedMb} / {activeDownloadSpec.sizeMb} MB)
               </span>
             </div>
@@ -221,7 +239,7 @@ export function WhisperModelModal({
               />
             </div>
             <p className="mt-1.5 text-[11px] text-[var(--m3-on-surface-variant)]">
-              Saved locally for offline use · transcription will start automatically
+              Caching locally in browser storage · transcription starts automatically when ready
             </p>
           </div>
         )}

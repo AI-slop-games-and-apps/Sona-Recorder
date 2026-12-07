@@ -24,12 +24,15 @@ import {
 } from './utils/audioLogic';
 import {
   type WhisperModelId,
-  buildLocalTranscript,
   loadActiveWhisperModel,
   loadInstalledWhisperModels,
   saveActiveWhisperModel,
   saveInstalledWhisperModels,
 } from './utils/whisperLogic';
+import {
+  preloadWhisperModelInBrowser,
+  transcribeRecordingInBrowser,
+} from './utils/whisperEngine';
 import { buildZipArchive } from './utils/zipBuilder';
 
 const PLAYBACK_RATES = [1, 1.5, 2];
@@ -64,10 +67,15 @@ export default function App() {
   const [whisperModalTarget, setWhisperModalTarget] = useState<RecordingItem | null>(null);
   const [downloadingWhisperModel, setDownloadingWhisperModel] = useState<WhisperModelId | null>(null);
   const [whisperDownloadProgress, setWhisperDownloadProgress] = useState(0);
+  const [whisperDownloadStatus, setWhisperDownloadStatus] = useState<string | null>(null);
+  const [whisperDownloadError, setWhisperDownloadError] = useState<string | null>(null);
   const [transcribingId, setTranscribingId] = useState<string | null>(null);
   const [transcribeProgress, setTranscribeProgress] = useState(0);
-  const downloadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const transcribeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [transcribeStatus, setTranscribeStatus] = useState<string | null>(null);
+  const [transcribeError, setTranscribeError] = useState<{
+    recordingId: string;
+    message: string;
+  } | null>(null);
 
   // Shared HTML5 Audio playback state
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -240,100 +248,129 @@ export default function App() {
     [activePlaybackId]
   );
 
-  useEffect(() => {
-    return () => {
-      if (downloadTimerRef.current !== null) clearInterval(downloadTimerRef.current);
-      if (transcribeTimerRef.current !== null) clearInterval(transcribeTimerRef.current);
-    };
-  }, []);
+  const startLocalTranscription = useCallback(
+    async (item: RecordingItem, modelId: WhisperModelId) => {
+      if (!item.audioUrl) {
+        setTranscribeError({
+          recordingId: item.id,
+          message: 'No audio data is available for this recording.',
+        });
+        return;
+      }
 
-  const startLocalTranscription = useCallback((item: RecordingItem, modelId: WhisperModelId) => {
-    if (transcribeTimerRef.current !== null) {
-      clearInterval(transcribeTimerRef.current);
-    }
-    setTranscribingId(item.id);
-    setTranscribeProgress(12);
-    const startedAt = Date.now();
+      setTranscribeError(null);
+      setTranscribingId(item.id);
+      setTranscribeProgress(8);
+      setTranscribeStatus('Decoding audio…');
 
-    let step = 12;
-    transcribeTimerRef.current = setInterval(() => {
-      step = Math.min(100, step + 22);
-      setTranscribeProgress(step);
-      if (step >= 100) {
-        if (transcribeTimerRef.current !== null) {
-          clearInterval(transcribeTimerRef.current);
-          transcribeTimerRef.current = null;
-        }
-        const elapsed = Math.max(420, Date.now() - startedAt);
-        const transcript = buildLocalTranscript(item, modelId, elapsed);
+      try {
+        const transcript = await transcribeRecordingInBrowser(
+          item.audioUrl,
+          modelId,
+          item.durationMs,
+          (ev) => {
+            setTranscribeProgress(ev.percent);
+            if (ev.statusText) {
+              setTranscribeStatus(ev.statusText);
+            }
+          }
+        );
+
         setRecordings((prev) =>
           prev.map((rec) => (rec.id === item.id ? { ...rec, transcript } : rec))
         );
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Local Whisper transcription failed. Check your connection if the model has not been cached yet.';
+        setTranscribeError({ recordingId: item.id, message });
+      } finally {
         setTranscribingId(null);
         setTranscribeProgress(0);
+        setTranscribeStatus(null);
       }
-    }, 170);
-  }, []);
+    },
+    []
+  );
 
   const handleRequestTranscribe = useCallback(
     (item: RecordingItem) => {
+      if (transcribingId !== null || downloadingWhisperModel !== null) return;
       const readyModel = activeWhisperModel ?? installedWhisperModels[0] ?? null;
       if (readyModel) {
-        startLocalTranscription(item, readyModel);
+        void startLocalTranscription(item, readyModel);
       } else {
+        setWhisperDownloadError(null);
         setWhisperModalTarget(item);
       }
     },
-    [activeWhisperModel, installedWhisperModels, startLocalTranscription]
+    [
+      activeWhisperModel,
+      downloadingWhisperModel,
+      installedWhisperModels,
+      startLocalTranscription,
+      transcribingId,
+    ]
   );
 
   const handleOpenModelSelector = useCallback((item: RecordingItem) => {
+    setWhisperDownloadError(null);
     setWhisperModalTarget(item);
   }, []);
 
   const handleConfirmWhisperModel = useCallback(
-    (modelId: WhisperModelId) => {
+    async (modelId: WhisperModelId) => {
       const target = whisperModalTarget;
+      setWhisperDownloadError(null);
+
       if (installedWhisperModels.includes(modelId)) {
         setActiveWhisperModel(modelId);
         saveActiveWhisperModel(modelId);
         setWhisperModalTarget(null);
         if (target) {
-          startLocalTranscription(target, modelId);
+          void startLocalTranscription(target, modelId);
         }
         return;
       }
 
-      if (downloadTimerRef.current !== null) {
-        clearInterval(downloadTimerRef.current);
-      }
       setDownloadingWhisperModel(modelId);
-      setWhisperDownloadProgress(8);
+      setWhisperDownloadProgress(2);
+      setWhisperDownloadStatus('Preparing local Whisper model…');
 
-      let pct = 8;
-      downloadTimerRef.current = setInterval(() => {
-        pct = Math.min(100, pct + 18);
-        setWhisperDownloadProgress(pct);
-        if (pct >= 100) {
-          if (downloadTimerRef.current !== null) {
-            clearInterval(downloadTimerRef.current);
-            downloadTimerRef.current = null;
+      try {
+        await preloadWhisperModelInBrowser(modelId, (ev) => {
+          setWhisperDownloadProgress(ev.percent);
+          if (ev.statusText) {
+            setWhisperDownloadStatus(ev.statusText);
           }
-          setInstalledWhisperModels((prev) => {
-            const next = prev.includes(modelId) ? prev : [...prev, modelId];
-            saveInstalledWhisperModels(next);
-            return next;
-          });
-          setActiveWhisperModel(modelId);
-          saveActiveWhisperModel(modelId);
-          setDownloadingWhisperModel(null);
-          setWhisperDownloadProgress(0);
-          setWhisperModalTarget(null);
-          if (target) {
-            startLocalTranscription(target, modelId);
-          }
+        });
+
+        setInstalledWhisperModels((prev) => {
+          const next = prev.includes(modelId) ? prev : [...prev, modelId];
+          saveInstalledWhisperModels(next);
+          return next;
+        });
+        setActiveWhisperModel(modelId);
+        saveActiveWhisperModel(modelId);
+        setDownloadingWhisperModel(null);
+        setWhisperDownloadProgress(0);
+        setWhisperDownloadStatus(null);
+        setWhisperModalTarget(null);
+
+        if (target) {
+          void startLocalTranscription(target, modelId);
         }
-      }, 150);
+      } catch (err) {
+        setDownloadingWhisperModel(null);
+        setWhisperDownloadProgress(0);
+        setWhisperDownloadStatus(null);
+        setWhisperDownloadError(
+          err instanceof Error
+            ? `Model download failed: ${err.message}`
+            : 'Could not download the Whisper model. Check internet access for the one-time model download and retry.'
+        );
+      }
     },
     [installedWhisperModels, startLocalTranscription, whisperModalTarget]
   );
@@ -422,6 +459,8 @@ export default function App() {
             activeWhisperModel={activeWhisperModel}
             transcribingId={transcribingId}
             transcribeProgress={transcribeProgress}
+            transcribeStatus={transcribeStatus}
+            transcribeError={transcribeError}
             onStartNewRecording={() => setDestination('record')}
             onTogglePlay={handleTogglePlay}
             onSeek={handleSeek}
@@ -475,8 +514,15 @@ export default function App() {
         activeModel={activeWhisperModel}
         downloadingModel={downloadingWhisperModel}
         downloadProgress={whisperDownloadProgress}
-        onConfirmModel={handleConfirmWhisperModel}
-        onClose={() => setWhisperModalTarget(null)}
+        downloadStatus={whisperDownloadStatus}
+        downloadError={whisperDownloadError}
+        onConfirmModel={(modelId) => {
+          void handleConfirmWhisperModel(modelId);
+        }}
+        onClose={() => {
+          setWhisperDownloadError(null);
+          setWhisperModalTarget(null);
+        }}
       />
     </div>
   );

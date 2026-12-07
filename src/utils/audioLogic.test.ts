@@ -1,21 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  classifyMicrophoneError,
   computeRmsDb,
   createSeedRecordings,
   dbToNormalizedAmplitude,
   detectRuntimePlatform,
   downsamplePeaks,
   encodePcm16Wav,
+  extensionFromMimeType,
   filterAndSortRecordings,
   formatFileSize,
   formatShortDuration,
   formatTimerMs,
+  hasNonSilentPcm,
   sanitizeFilename,
+  selectSupportedRecorderMimeType,
   synthesizeDemoAudio,
 } from './audioLogic';
 import { buildZipArchive, computeCrc32 } from './zipBuilder';
-import { WHISPER_MODELS, buildLocalTranscript } from './whisperLogic';
+import {
+  WHISPER_MODELS,
+  computeAggregateDownloadProgress,
+  parseWhisperOutputToTranscript,
+  resampleTo16kMono,
+} from './whisperLogic';
 import { generateQtProjectFiles } from '../qt/projectFiles';
 import {
   MATERIAL_THEME_SEEDS,
@@ -214,19 +223,55 @@ test('Qt 6 QML project generator emits Debian, Android, and Material 3 files syn
   assert.ok(cmake.includes('SONA_ENABLE_WHISPER'));
 });
 
-test('local Whisper transcription generates timestamped segments and enables transcript search', () => {
-  const items = createSeedRecordings();
-  const transcript = buildLocalTranscript(items[0], 'base', 520);
-
-  assert.equal(transcript.modelId, 'base');
+test('real Whisper helpers resample to 16 kHz mono, aggregate download progress, and parse timestamped chunks', () => {
+  assert.equal(WHISPER_MODELS.tiny.hfModelId, 'onnx-community/whisper-tiny');
   assert.equal(WHISPER_MODELS.base.fileName, 'ggml-base.bin');
-  assert.ok(transcript.segments.length >= 2);
-  assert.ok(transcript.text.toLowerCase().includes('pipewire'));
+
+  // Stereo 48 kHz -> 16 kHz mono (exact 3:1 downsample)
+  const left = new Float32Array(480).fill(0.4);
+  const right = new Float32Array(480).fill(0.8);
+  const resampled = resampleTo16kMono([left, right], 48000, 16000);
+  assert.equal(resampled.length, 160);
+  assert.ok(Math.abs(resampled[0] - 0.6) < 1e-4);
+
+  // Aggregate multi-file download progress
+  const agg = computeAggregateDownloadProgress({
+    'onnx/encoder_model_quantized.onnx': { loaded: 20_000_000, total: 40_000_000 },
+    'onnx/decoder_model_merged_quantized.onnx': { loaded: 10_000_000, total: 20_000_000 },
+  });
+  assert.equal(agg.percent, 50);
+  assert.equal(agg.loadedBytes, 30_000_000);
+  assert.equal(agg.totalBytes, 60_000_000);
+
+  // Parse real Transformers.js timestamped output and verify transcript search
+  const items = createSeedRecordings();
+  const transcript = parseWhisperOutputToTranscript(
+    {
+      text: ' Hello from local Whisper. Checking audio headroom.',
+      chunks: [
+        { timestamp: [0, 2.4], text: ' Hello from local Whisper.' },
+        { timestamp: [2.4, null], text: ' Checking audio headroom.' },
+      ],
+    },
+    'tiny',
+    6400,
+    840
+  );
+  assert.equal(transcript.modelId, 'tiny');
+  assert.equal(transcript.segments.length, 2);
+  assert.equal(transcript.segments[0].startMs, 0);
+  assert.equal(transcript.segments[0].endMs, 2400);
+  assert.equal(transcript.segments[1].endMs, 6400);
+  assert.ok(transcript.text.includes('local Whisper'));
 
   const withTranscript = [{ ...items[0], transcript }, items[1]];
   const found = filterAndSortRecordings(withTranscript, 'headroom', 'all', 'newest');
   assert.equal(found.length, 1);
   assert.equal(found[0].id, items[0].id);
+
+  // Empty speech output produces honest message
+  const emptyTranscript = parseWhisperOutputToTranscript({ text: '   ', chunks: [] }, 'tiny', 2000, 200);
+  assert.equal(emptyTranscript.segments[0].text, '[No speech detected in audio]');
 });
 
 test('PKZIP builder creates a valid ZIP archive with accurate CRC32 and entry count', () => {
@@ -249,3 +294,38 @@ test('PKZIP builder creates a valid ZIP archive with accurate CRC32 and entry co
   assert.equal(view.getUint32(eocdOffset, true), 0x06054b50);
   assert.equal(view.getUint16(eocdOffset + 10, true), files.length);
 });
+
+test('microphone capture helpers select supported MIME types, detect non-silent PCM, and classify errors', () => {
+  assert.equal(
+    selectSupportedRecorderMimeType(
+      (mime) => mime === 'audio/webm;codecs=opus' || mime === 'audio/webm',
+      'opus'
+    ),
+    'audio/webm;codecs=opus'
+  );
+  assert.equal(
+    selectSupportedRecorderMimeType((mime) => mime === 'audio/mp4', 'm4a'),
+    'audio/mp4'
+  );
+  assert.equal(selectSupportedRecorderMimeType(() => false, 'wav'), undefined);
+
+  assert.equal(extensionFromMimeType('audio/wav'), 'wav');
+  assert.equal(extensionFromMimeType('audio/ogg;codecs=opus'), 'ogg');
+  assert.equal(extensionFromMimeType('audio/mp4;codecs=mp4a.40.2'), 'm4a');
+  assert.equal(extensionFromMimeType('audio/webm;codecs=opus'), 'webm');
+
+  assert.equal(hasNonSilentPcm([new Float32Array(64)]), false);
+  const activeChunk = new Float32Array(64);
+  activeChunk[12] = 0.04;
+  assert.equal(hasNonSilentPcm([new Float32Array(64), activeChunk]), true);
+
+  assert.match(classifyMicrophoneError({ name: 'NotAllowedError' }, false), /HTTPS/i);
+  assert.match(classifyMicrophoneError({ name: 'NotAllowedError' }, true), /permission was blocked/i);
+  assert.match(classifyMicrophoneError({ name: 'NotFoundError' }, true), /No microphone was detected/i);
+  assert.match(classifyMicrophoneError({ name: 'NotReadableError' }, true), /busy or unavailable/i);
+  assert.match(
+    classifyMicrophoneError({ name: 'UnsupportedMediaDevices' }, true),
+    /does not expose microphone/i
+  );
+});
+

@@ -32,6 +32,8 @@ interface RecordingDetailViewProps {
   playbackRate: number;
   isTranscribing: boolean;
   transcribeProgress: number;
+  transcribeStatus?: string | null;
+  transcribeError?: string | null;
   activeWhisperModel: WhisperModelId | null;
   onBack: () => void;
   onTogglePlay: (item: RecordingItem) => void;
@@ -52,6 +54,8 @@ export function RecordingDetailView({
   playbackRate,
   isTranscribing,
   transcribeProgress,
+  transcribeStatus = null,
+  transcribeError = null,
   activeWhisperModel,
   onBack,
   onTogglePlay,
@@ -96,7 +100,7 @@ export function RecordingDetailView({
     if (!item.audioUrl) return;
     const link = document.createElement('a');
     link.href = item.audioUrl;
-    link.download = sanitizeFilename(item.title, 'wav');
+    link.download = sanitizeFilename(item.title, item.audioExtension ?? 'wav');
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -312,7 +316,9 @@ export function RecordingDetailView({
             {isTranscribing ? (
               <div className="inline-flex min-h-[34px] items-center gap-2 rounded-full bg-[var(--m3-primary-container)]/75 px-3.5 text-xs font-semibold text-[var(--m3-on-primary-container)]">
                 <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
-                <span>Transcribing locally… {transcribeProgress}%</span>
+                <span>
+                  {transcribeStatus || 'Transcribing locally…'} {transcribeProgress}%
+                </span>
               </div>
             ) : (
               <button
@@ -397,6 +403,15 @@ export function RecordingDetailView({
               className="h-full rounded-full bg-[var(--m3-primary)] transition-[width] duration-150"
             />
           </div>
+        )}
+
+        {transcribeError && !isTranscribing && (
+          <p
+            role="alert"
+            className="mt-3 rounded-2xl bg-[var(--m3-record-container)] px-3.5 py-2.5 text-xs font-medium text-[var(--m3-on-record-container)]"
+          >
+            {transcribeError}
+          </p>
         )}
       </section>
 

@@ -164,11 +164,16 @@ export function RecorderView({
             </div>
           )}
 
-          {/* Notice banner (e.g. demo signal fallback or discard feedback) */}
+          {/* Notice banner (e.g. microphone permission error or discard feedback) */}
           {recorder.notice && (
             <p
-              role="status"
-              className="mt-4 rounded-2xl bg-[var(--m3-surface-container)] px-4 py-2.5 text-xs text-[var(--m3-on-surface-variant)]"
+              role={recorder.noticeTone === 'error' ? 'alert' : 'status'}
+              data-testid="recorder-notice"
+              className={`mt-4 rounded-2xl px-4 py-2.5 text-xs leading-relaxed ${
+                recorder.noticeTone === 'error'
+                  ? 'bg-[var(--m3-record-container)] font-medium text-[var(--m3-on-record-container)]'
+                  : 'bg-[var(--m3-surface-container)] text-[var(--m3-on-surface-variant)]'
+              }`}
             >
               {recorder.notice}
             </p>
@@ -225,7 +230,9 @@ export function RecorderView({
 
                 <button
                   type="button"
-                  onClick={() => recorder.stopAndSave()}
+                  onClick={() => {
+                    void recorder.stopAndSave();
+                  }}
                   aria-label="Stop and save recording"
                   className="inline-flex h-14 items-center gap-2 rounded-[24px] bg-[var(--m3-primary)] px-6 text-sm font-semibold text-[var(--m3-on-primary)] transition-transform hover:opacity-95 active:scale-[0.98] whitespace-nowrap shrink-0"
                 >

@@ -25,6 +25,8 @@ export interface RecordingItem {
   peaks: number[]; // Normalized 0..1 waveform envelope for preview/scrubber
   markers: RecordingMarker[];
   audioUrl?: string; // Object URL for playback/download
+  audioMimeType?: string; // Actual MIME type of captured blob (e.g. audio/wav, audio/webm;codecs=opus)
+  audioExtension?: string; // Actual file extension for download (e.g. wav, webm, ogg, m4a)
   transcript?: RecordingTranscript;
 }
 
@@ -331,6 +333,8 @@ export function createSeedRecordings(): RecordingItem[] {
         { id: 'm-2', timeMs: 4400, label: 'Room noise floor' },
       ],
       audioUrl: createUrl(wav1),
+      audioMimeType: 'audio/wav',
+      audioExtension: 'wav',
     },
     {
       id: 'seed-voice-memo-2',
@@ -345,6 +349,112 @@ export function createSeedRecordings(): RecordingItem[] {
       peaks: sample2.peaks,
       markers: [{ id: 'm-3', timeMs: 2100, label: 'Key takeaway' }],
       audioUrl: createUrl(wav2),
+      audioMimeType: 'audio/wav',
+      audioExtension: 'wav',
     },
   ];
 }
+
+export function selectSupportedRecorderMimeType(
+  isTypeSupported: (mime: string) => boolean,
+  preferredFormat: AudioFormatId
+): string | undefined {
+  const candidatesByFormat: Record<AudioFormatId, string[]> = {
+    wav: [
+      'audio/webm;codecs=opus',
+      'audio/ogg;codecs=opus',
+      'audio/mp4',
+      'audio/webm',
+    ],
+    opus: [
+      'audio/ogg;codecs=opus',
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/mp4',
+    ],
+    m4a: [
+      'audio/mp4;codecs=mp4a.40.2',
+      'audio/mp4',
+      'audio/webm;codecs=opus',
+      'audio/ogg;codecs=opus',
+      'audio/webm',
+    ],
+  };
+
+  const candidates = candidatesByFormat[preferredFormat];
+  for (const mime of candidates) {
+    try {
+      if (isTypeSupported(mime)) {
+        return mime;
+      }
+    } catch {
+      // Ignore browser quirks from isTypeSupported
+    }
+  }
+  return undefined;
+}
+
+export function extensionFromMimeType(mimeType: string | undefined): string {
+  const lower = (mimeType ?? '').toLowerCase();
+  if (lower.includes('wav')) return 'wav';
+  if (lower.includes('ogg')) return 'ogg';
+  if (lower.includes('mp4') || lower.includes('aac') || lower.includes('m4a')) return 'm4a';
+  if (lower.includes('webm')) return 'webm';
+  return 'webm';
+}
+
+export function hasNonSilentPcm(chunks: Float32Array[]): boolean {
+  for (const chunk of chunks) {
+    for (let i = 0; i < chunk.length; i += 1) {
+      if (Math.abs(chunk[i]) > 1e-6) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function classifyMicrophoneError(
+  error: unknown,
+  isSecureContext: boolean
+): string {
+  if (!isSecureContext) {
+    return 'Microphone access requires HTTPS (or localhost). Open the app over HTTPS, or switch to Acoustic Test Signal in Settings.';
+  }
+
+  const errObj =
+    typeof error === 'object' && error !== null
+      ? (error as { name?: string; message?: string })
+      : {};
+  const name = errObj.name ?? '';
+  const message = (errObj.message ?? '').toLowerCase();
+
+  if (
+    name === 'NotAllowedError' ||
+    name === 'PermissionDeniedError' ||
+    name === 'SecurityError' ||
+    message.includes('permission') ||
+    message.includes('denied')
+  ) {
+    return 'Microphone permission was blocked. Allow microphone access for this page (and browser frame) and try again, or choose Acoustic Test Signal in Settings.';
+  }
+
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return 'No microphone was detected on this device. Connect or enable a microphone, or switch to Acoustic Test Signal in Settings.';
+  }
+
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'Your microphone is currently busy or unavailable to the browser. Close other apps using the mic and try again.';
+  }
+
+  if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
+    return 'Your microphone could not satisfy the audio constraints. Please try again or check your system input device.';
+  }
+
+  if (name === 'UnsupportedMediaDevices') {
+    return 'This browser does not expose microphone recording APIs here. Open in Chrome/Firefox over HTTPS, or use Acoustic Test Signal in Settings.';
+  }
+
+  return 'Unable to access your microphone. Check browser microphone permissions and system input settings, or switch to Acoustic Test Signal in Settings.';
+}
+

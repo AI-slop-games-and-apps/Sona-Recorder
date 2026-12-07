@@ -125,7 +125,7 @@ export function BriefRecordingRow({
     if (item.audioUrl) {
       const link = document.createElement('a');
       link.href = item.audioUrl;
-      link.download = sanitizeFilename(item.title, 'wav');
+      link.download = sanitizeFilename(item.title, item.audioExtension ?? 'wav');
       document.body.appendChild(link);
       link.click();
       link.remove();

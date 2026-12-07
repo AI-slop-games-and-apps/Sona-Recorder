@@ -33,6 +33,8 @@ interface RecordingCardProps {
   showTranscribe?: boolean;
   isTranscribing?: boolean;
   transcribeProgress?: number;
+  transcribeStatus?: string | null;
+  transcribeError?: string | null;
   onTogglePlay: (item: RecordingItem) => void;
   onSeek: (timeMs: number) => void;
   onCyclePlaybackRate: () => void;
@@ -53,6 +55,8 @@ export function RecordingCard({
   showTranscribe = false,
   isTranscribing = false,
   transcribeProgress = 0,
+  transcribeStatus = null,
+  transcribeError = null,
   onTogglePlay,
   onSeek,
   onCyclePlaybackRate,
@@ -88,11 +92,13 @@ export function RecordingCard({
     setIsEditing(false);
   };
 
+  const downloadExt = item.audioExtension ?? 'wav';
+
   const handleDownloadAudio = () => {
     if (!item.audioUrl) return;
     const link = document.createElement('a');
     link.href = item.audioUrl;
-    link.download = sanitizeFilename(item.title, 'wav');
+    link.download = sanitizeFilename(item.title, downloadExt);
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -277,7 +283,9 @@ export function RecordingCard({
                 <div className="space-y-1.5">
                   <div className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full bg-[var(--m3-primary-container)]/75 px-3 text-xs font-semibold text-[var(--m3-on-primary-container)]">
                     <RefreshCw className="h-3 w-3 animate-spin shrink-0" aria-hidden="true" />
-                    <span>Transcribing locally… {transcribeProgress}%</span>
+                    <span>
+                      {transcribeStatus || 'Transcribing locally…'} {transcribeProgress}%
+                    </span>
                   </div>
                   <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--m3-surface-high)]">
                     <div
@@ -312,6 +320,15 @@ export function RecordingCard({
                     </button>
                   )}
                 </div>
+              )}
+
+              {transcribeError && !isTranscribing && (
+                <p
+                  role="alert"
+                  className="mt-2 rounded-2xl bg-[var(--m3-record-container)] px-3 py-2 text-xs font-medium text-[var(--m3-on-record-container)]"
+                >
+                  {transcribeError}
+                </p>
               )}
             </div>
           )}
@@ -380,7 +397,7 @@ export function RecordingCard({
                   className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-xs font-medium text-[var(--m3-on-surface-variant)] hover:bg-[var(--m3-surface-high)] hover:text-[var(--m3-on-surface)] whitespace-nowrap"
                 >
                   <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>WAV</span>
+                  <span>{downloadExt.toUpperCase()}</span>
                 </button>
               )}
 
