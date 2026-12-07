@@ -59,6 +59,8 @@ Accent=${theme.light.primary}
     <application
         android:name="org.qtproject.qt.android.bindings.QtApplication"
         android:label="Sona Recorder"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:extractNativeLibs="true"
         android:allowBackup="false">
 
@@ -76,6 +78,95 @@ Accent=${theme.light.primary}
         </activity>
     </application>
 </manifest>
+`;
+
+  const androidAdaptiveIconXml = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>
+`;
+
+  const androidIconBackgroundXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0F6B66"
+        android:pathData="M0,0 L108,0 L108,108 L0,108 Z" />
+    <path
+        android:fillColor="#16807A"
+        android:pathData="M54,10 C78.301,10 98,29.699 98,54 C98,78.301 78.301,98 54,98 C29.699,98 10,78.301 10,54 C10,29.699 29.699,10 54,10 Z" />
+</vector>
+`;
+
+  const androidIconForegroundXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle left and right acoustic waveform bars -->
+    <path
+        android:strokeColor="#A8EAE4"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:pathData="M33,42 L33,54 M75,42 L75,54" />
+    <!-- Studio microphone capsule -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,31 C57.866,31 61,34.134 61,38 L61,48 C61,51.866 57.866,55 54,55 C50.134,55 47,51.866 47,48 L47,38 C47,34.134 50.134,31 54,31 Z" />
+    <!-- Microphone U-cradle and stand -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M41,47 C41,55.2 46.8,61.5 54,61.5 C61.2,61.5 67,55.2 67,47 M54,61.5 L54,72 M45,72 L63,72" />
+    <!-- Coral recording indicator dot -->
+    <path
+        android:fillColor="#FF6B57"
+        android:pathData="M68,29.8 C70.32,29.8 72.2,31.68 72.2,34 C72.2,36.32 70.32,38.2 68,38.2 C65.68,38.2 63.8,36.32 63.8,34 C63.8,31.68 65.68,29.8 68,29.8 Z" />
+</vector>
+`;
+
+  const androidIconMonochromeXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:pathData="M33,42 L33,54 M75,42 L75,54" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,31 C57.866,31 61,34.134 61,38 L61,48 C61,51.866 57.866,55 54,55 C50.134,55 47,51.866 47,48 L47,38 C47,34.134 50.134,31 54,31 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M41,47 C41,55.2 46.8,61.5 54,61.5 C61.2,61.5 67,55.2 67,47 M54,61.5 L54,72 M45,72 L63,72" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M68,29.8 C70.32,29.8 72.2,31.68 72.2,34 C72.2,36.32 70.32,38.2 68,38.2 C65.68,38.2 63.8,36.32 63.8,34 C63.8,31.68 65.68,29.8 68,29.8 Z" />
+</vector>
+`;
+
+  const desktopIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <rect width="108" height="108" rx="26" fill="#0F6B66" />
+  <circle cx="54" cy="54" r="42" fill="#16807A" />
+  <path d="M33 42V54M75 42V54" stroke="#A8EAE4" stroke-width="4" stroke-linecap="round" />
+  <rect x="47" y="31" width="14" height="24" rx="7" fill="#FFFFFF" />
+  <path d="M41 47C41 55.2 46.8 61.5 54 61.5C61.2 61.5 67 55.2 67 47M54 61.5V72M45 72H63" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="68" cy="34" r="4.2" fill="#FF6B57" />
+</svg>
 `;
 
   const debianControl = `Source: sona-recorder
@@ -206,7 +297,7 @@ Type=Application
 Name=Sona Recorder
 Comment=Simple Material 3 audio recorder built with Qt 6 QML
 Exec=sona-recorder
-Icon=audio-input-microphone
+Icon=sona-recorder
 Terminal=false
 Categories=AudioVideo;Audio;Recorder;Qt;
 StartupNotify=true
@@ -380,8 +471,48 @@ export QT_ANDROID_CMAKE=$HOME/Qt/6.9.3/android_arm64_v8a/bin/qt-cmake
       label: 'AndroidManifest.xml',
       group: 'build',
       language: 'xml',
-      summary: 'AGP 8+ compatible Android manifest with RECORD_AUDIO, INTERNET, and foreground microphone service permissions.',
+      summary: 'AGP 8+ compatible Android manifest with launcher icon, RECORD_AUDIO, INTERNET, and foreground microphone service permissions.',
       content: androidManifest,
+    },
+    {
+      path: 'android/res/mipmap-anydpi-v26/ic_launcher.xml',
+      label: 'ic_launcher.xml',
+      group: 'build',
+      language: 'xml',
+      summary: 'Android adaptive launcher icon combining tonal background, vector microphone foreground, and Material You monochrome layer.',
+      content: androidAdaptiveIconXml,
+    },
+    {
+      path: 'android/res/mipmap-anydpi-v26/ic_launcher_round.xml',
+      label: 'ic_launcher_round.xml',
+      group: 'build',
+      language: 'xml',
+      summary: 'Android circular adaptive launcher icon for Pixel and round-icon launchers.',
+      content: androidAdaptiveIconXml,
+    },
+    {
+      path: 'android/res/drawable/ic_launcher_background.xml',
+      label: 'ic_launcher_background.xml',
+      group: 'build',
+      language: 'xml',
+      summary: 'Material 3 Deep Teal tonal background layer for Android adaptive launcher icon.',
+      content: androidIconBackgroundXml,
+    },
+    {
+      path: 'android/res/drawable/ic_launcher_foreground.xml',
+      label: 'ic_launcher_foreground.xml',
+      group: 'build',
+      language: 'xml',
+      summary: 'Vector microphone, acoustic wave bars, and coral recording dot foreground layer.',
+      content: androidIconForegroundXml,
+    },
+    {
+      path: 'android/res/drawable/ic_launcher_monochrome.xml',
+      label: 'ic_launcher_monochrome.xml',
+      group: 'build',
+      language: 'xml',
+      summary: 'Android 13+ Material You themed monochrome launcher icon layer.',
+      content: androidIconMonochromeXml,
     },
     {
       path: 'scripts/build-debian.sh',
@@ -430,6 +561,14 @@ export QT_ANDROID_CMAKE=$HOME/Qt/6.9.3/android_arm64_v8a/bin/qt-cmake
       language: 'ini',
       summary: 'Freedesktop desktop entry for Debian GNOME/KDE/XFCE launchers.',
       content: desktopEntry,
+    },
+    {
+      path: 'packaging/sona-recorder.svg',
+      label: 'sona-recorder.svg',
+      group: 'build',
+      language: 'xml',
+      summary: 'Scalable SVG application icon installed into hicolor icons on Debian Linux.',
+      content: desktopIconSvg,
     },
     {
       path: 'README.md',

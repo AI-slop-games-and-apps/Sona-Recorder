@@ -198,8 +198,18 @@ test('Qt 6 QML project generator emits Debian, Android, and Material 3 files syn
   assert.ok(manifest.includes('android.permission.RECORD_AUDIO'));
   assert.ok(manifest.includes('android.permission.INTERNET'));
   assert.ok(manifest.includes('FOREGROUND_SERVICE_MICROPHONE'));
+  assert.ok(manifest.includes('android:icon="@mipmap/ic_launcher"'));
+  assert.ok(manifest.includes('android:roundIcon="@mipmap/ic_launcher_round"'));
   assert.ok(manifest.includes('-- %%INSERT_APP_LIB_NAME%% --'));
   assert.ok(!manifest.includes('package="org.sona.recorder"'));
+
+  assert.ok(byPath.has('android/res/mipmap-anydpi-v26/ic_launcher.xml'));
+  assert.ok(byPath.has('android/res/mipmap-anydpi-v26/ic_launcher_round.xml'));
+  assert.ok(byPath.has('android/res/drawable/ic_launcher_background.xml'));
+  assert.ok(byPath.has('android/res/drawable/ic_launcher_foreground.xml'));
+  assert.ok(byPath.has('android/res/drawable/ic_launcher_monochrome.xml'));
+  assert.ok(byPath.has('packaging/sona-recorder.svg'));
+  assert.ok(byPath.get('packaging/org.sona.recorder.desktop')!.content.includes('Icon=sona-recorder'));
 
   const debianControl = byPath.get('debian/control')!.content;
   assert.ok(debianControl.includes('qt6-multimedia-dev'));
@@ -219,6 +229,7 @@ test('Qt 6 QML project generator emits Debian, Android, and Material 3 files syn
   assert.ok(cmake.includes('qml/SonaIcon.qml'));
   assert.ok(cmake.includes('qml/WhisperModal.qml'));
   assert.ok(cmake.includes('QT_ANDROID_PACKAGE_NAME "org.sona.recorder"'));
+  assert.ok(cmake.includes('packaging/sona-recorder.svg'));
   assert.ok(cmake.includes('BUILD_SHARED_LIBS OFF'));
   assert.ok(cmake.includes('SONA_ENABLE_WHISPER'));
 });

@@ -112,6 +112,9 @@ elseif(UNIX AND NOT APPLE)
     install(FILES packaging/org.sona.recorder.desktop
         DESTINATION \${CMAKE_INSTALL_DATADIR}/applications
     )
+    install(FILES packaging/sona-recorder.svg
+        DESTINATION \${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+    )
 endif()
 `;
 

@@ -16,7 +16,10 @@ Item {
     onColorChanged: canvas.requestPaint()
     onFilledChanged: canvas.requestPaint()
     onSizeChanged: canvas.requestPaint()
+    onWidthChanged: if (width > 0 && height > 0) canvas.requestPaint()
+    onHeightChanged: if (width > 0 && height > 0) canvas.requestPaint()
     onVisibleChanged: if (visible) canvas.requestPaint()
+    Component.onCompleted: canvas.requestPaint()
 
     Canvas {
         id: canvas
@@ -24,6 +27,7 @@ Item {
         antialiasing: true
 
         onPaint: {
+            if (width <= 0 || height <= 0) return
             const ctx = getContext("2d")
             ctx.reset()
             ctx.clearRect(0, 0, width, height)
