@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import SonaRecorder
 
 Popup {
     id: root
@@ -375,8 +376,8 @@ Popup {
                                 }
 
                                 Rectangle {
-                                    width: 20
-                                    height: 20
+                                    Layout.preferredWidth: 20
+                                    Layout.preferredHeight: 20
                                     radius: 10
                                     color: micItem.active ? MaterialTheme.primary : "transparent"
                                     border.color: micItem.active ? MaterialTheme.primary : MaterialTheme.outline
@@ -406,7 +407,7 @@ Popup {
                 // Hairline divider before Whisper Model section
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 1
+                    Layout.preferredHeight: 1
                     color: MaterialTheme.hairline
                 }
 
@@ -436,6 +437,7 @@ Popup {
 
                         Label {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             wrapMode: Text.Wrap
                             lineHeight: 1.35
                             text: qsTr("Running completely on-device. No audio or transcript data leaves your device.")
@@ -459,8 +461,8 @@ Popup {
                             spacing: 12
 
                             Rectangle {
-                                width: 38
-                                height: 38
+                                Layout.preferredWidth: 38
+                                Layout.preferredHeight: 38
                                 radius: 19
                                 color: MaterialTheme.primaryContainer
 
@@ -474,10 +476,12 @@ Popup {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 2
 
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     elide: Text.ElideRight
                                     text: whisperTranscriber.hasInstalledModel
                                           ? MaterialTheme.modelDisplayName(whisperTranscriber.activeModelId)
@@ -489,6 +493,7 @@ Popup {
 
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     wrapMode: Text.Wrap
                                     text: whisperTranscriber.downloading
                                           ? qsTr("Downloading… ") + whisperTranscriber.downloadProgress + "%"
@@ -501,8 +506,8 @@ Popup {
                             }
 
                             Rectangle {
-                                height: 38
-                                width: switchWhisperLbl.implicitWidth + 24
+                                Layout.preferredHeight: 38
+                                Layout.preferredWidth: switchWhisperLbl.implicitWidth + 24
                                 radius: 19
                                 color: MaterialTheme.primaryContainer
                                 opacity: whisperTranscriber.busy ? 0.55 : 1.0

@@ -31,30 +31,23 @@ QtObject {
     id: root
 
     // Syncs with Debian (xdg-desktop-portal / KDE / GNOME) & Android 12+ (Material You)
+    // OS dark mode and accent color are detected safely in C++ (AudioRecorderBackend) and synced here.
     property string seedId: "${config.seedId}"
     property bool followSystemTheme: ${followSystem ? 'true' : 'false'}
     property bool manualDarkMode: ${config.isDarkDefault ? 'true' : 'false'}
-    readonly property bool systemDark: Application.styleHints.colorScheme === Qt.ColorScheme.Dark
+    property bool systemDark: false
+    property color systemAccent: "#006874"
+    property bool hasSystemAccent: false
     readonly property bool darkMode: followSystemTheme ? systemDark : manualDarkMode
 
-    property SystemPalette sysPalette: SystemPalette {
-        colorGroup: SystemPalette.Active
-    }
-    readonly property color systemAccent: sysPalette.accent
-
     readonly property var seedMap: (${seedsJson})
-    readonly property var currentSeed: seedMap[seedId] || seedMap["teal"]
+    readonly property var currentSeed: seedMap[seedId] ? seedMap[seedId] : seedMap["teal"]
 
-    // Check whether OS SystemPalette.accent is genuinely chromatic (avoids dull grey/black Qt fallbacks)
-    readonly property real systemAccentSat: {
-        const mx = Math.max(systemAccent.r, systemAccent.g, systemAccent.b)
-        const mn = Math.min(systemAccent.r, systemAccent.g, systemAccent.b)
-        const d = mx - mn
-        if (d < 0.001) return 0
-        const l = (mx + mn) * 0.5
-        return l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn)
+    readonly property bool useDynamicSystemAccent: followSystemTheme && hasSystemAccent
+
+    function pad2(n) {
+        return (n < 10 ? "0" : "") + n
     }
-    readonly property bool useDynamicSystemAccent: followSystemTheme && systemAccentSat > 0.14
 
     function clamp01(v) {
         return Math.max(0.0, Math.min(1.0, v))
@@ -186,7 +179,7 @@ QtObject {
         const min = Math.floor(totalSec / 60)
         const sec = totalSec % 60
         const tenths = Math.floor((clamped % 1000) / 100)
-        return String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0") + "." + tenths
+        return pad2(min) + ":" + pad2(sec) + "." + tenths
     }
 
     function formatShortDuration(ms) {
@@ -195,9 +188,9 @@ QtObject {
         const min = Math.floor((totalSec % 3600) / 60)
         const sec = totalSec % 60
         if (hours > 0) {
-            return hours + ":" + String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0")
+            return hours + ":" + pad2(min) + ":" + pad2(sec)
         }
-        return String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0")
+        return pad2(min) + ":" + pad2(sec)
     }
 
     function formatFileSize(bytes) {
@@ -209,7 +202,7 @@ QtObject {
 `;
 
   const sonaIconQml = `import QtQuick
-import QtQuick.Window
+import SonaRecorder
 
 Item {
     id: root
@@ -217,7 +210,6 @@ Item {
     property color color: MaterialTheme.onSurface
     property int size: 20
     property bool filled: false
-    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     implicitWidth: size
     implicitHeight: size
@@ -228,7 +220,6 @@ Item {
     onColorChanged: canvas.requestPaint()
     onFilledChanged: canvas.requestPaint()
     onSizeChanged: canvas.requestPaint()
-    onDprChanged: canvas.requestPaint()
     onWidthChanged: if (width > 0 && height > 0) canvas.requestPaint()
     onHeightChanged: if (width > 0 && height > 0) canvas.requestPaint()
     onVisibleChanged: if (visible) canvas.requestPaint()
@@ -239,17 +230,21 @@ Item {
         anchors.fill: parent
         antialiasing: true
         smooth: true
-        canvasSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
+
+        onAvailableChanged: if (available) requestPaint()
+        onWidthChanged: if (width > 0 && height > 0) requestPaint()
+        onHeightChanged: if (width > 0 && height > 0) requestPaint()
 
         onPaint: {
             if (width <= 0 || height <= 0) return
             const ctx = getContext("2d")
+            if (!ctx) return
             ctx.reset()
-            ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
-            const s = (Math.min(width, height) * root.dpr) / 24.0
+            ctx.clearRect(0, 0, width, height)
+            const s = Math.min(width, height) / 24.0
             ctx.scale(s, s)
-            ctx.strokeStyle = root.color
-            ctx.fillStyle = root.color
+            ctx.strokeStyle = root.color.toString()
+            ctx.fillStyle = root.color.toString()
             ctx.lineWidth = 1.9
             ctx.lineCap = "round"
             ctx.lineJoin = "round"
@@ -286,7 +281,8 @@ Item {
             } else if (n === "moon") {
                 ctx.beginPath()
                 ctx.arc(12.2, 12.2, 8.0, 0.34 * Math.PI, 1.72 * Math.PI, false)
-                ctx.quadraticCurveTo(10.6, 13.0, 15.6, 19.3)
+                ctx.quadraticCurveTo(10.6, 13.0, 16.05, 19.21)
+                ctx.closePath()
                 ctx.stroke()
             } else if (n === "sun") {
                 ctx.beginPath()
@@ -513,7 +509,7 @@ Item {
 `;
 
   const waveformQml = `import QtQuick
-import QtQuick.Window
+import SonaRecorder
 
 Rectangle {
     id: root
@@ -524,7 +520,6 @@ Rectangle {
     property color baselineColor: MaterialTheme.outlineVariant
     property var samples: []
     property int maxBars: 56
-    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     radius: 20
     color: MaterialTheme.surface
@@ -547,7 +542,6 @@ Rectangle {
     onBaselineColorChanged: canvas.requestPaint()
     onActiveChanged: canvas.requestPaint()
     onPausedChanged: canvas.requestPaint()
-    onDprChanged: canvas.requestPaint()
     onVisibleChanged: if (visible) canvas.requestPaint()
 
     Canvas {
@@ -559,19 +553,22 @@ Rectangle {
         anchors.bottomMargin: 14
         antialiasing: true
         smooth: true
-        canvasSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
+
+        onAvailableChanged: if (available) requestPaint()
+        onWidthChanged: if (width > 0 && height > 0) requestPaint()
+        onHeightChanged: if (width > 0 && height > 0) requestPaint()
 
         onPaint: {
             if (width <= 0 || height <= 0) return
             const ctx = getContext("2d")
+            if (!ctx) return
             ctx.reset()
-            ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
-            ctx.scale(root.dpr, root.dpr)
+            ctx.clearRect(0, 0, width, height)
 
             const midY = height / 2
 
             // Clean minimalist center reference line (matches web LiveWaveformCanvas)
-            ctx.strokeStyle = root.baselineColor
+            ctx.strokeStyle = root.baselineColor.toString()
             ctx.globalAlpha = 0.7
             ctx.lineWidth = 1.25
             ctx.beginPath()
@@ -589,7 +586,7 @@ Rectangle {
             const barWidth = Math.max(3.0, Math.min(5.0, (width - (root.maxBars - 1) * gap) / root.maxBars))
             const step = barWidth + gap
 
-            ctx.fillStyle = root.barColor
+            ctx.fillStyle = root.barColor.toString()
             for (let i = 0; i < count; i++) {
                 const amp = root.samples[i]
                 const barH = Math.max(6, amp * (height - 14))
@@ -612,7 +609,7 @@ Rectangle {
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import QtQuick.Window
+import SonaRecorder
 
 ApplicationWindow {
     id: window
@@ -625,28 +622,35 @@ ApplicationWindow {
 
     readonly property bool compactLayout: recorderBackend.isAndroid || width < 760
     readonly property bool wideDesktop: !compactLayout && width >= 940
-    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
     property int currentTab: 0 // 0 = Recorder, 1 = Library
     property string recentConfirmDeletePath: ""
 
     Material.theme: MaterialTheme.darkMode ? Material.Dark : Material.Light
     Material.primary: MaterialTheme.primary
     Material.accent: MaterialTheme.primary
+    Material.background: MaterialTheme.surface
+    Material.foreground: MaterialTheme.onSurface
     color: MaterialTheme.surface
     Behavior on color { ColorAnimation { duration: 160 } }
 
-    Component.onCompleted: {
+    function syncThemeFromBackend() {
         MaterialTheme.seedId = recorderBackend.themeSeedId
         MaterialTheme.followSystemTheme = recorderBackend.followSystemTheme
         MaterialTheme.manualDarkMode = recorderBackend.manualDarkMode
+        MaterialTheme.systemDark = recorderBackend.systemDarkMode
+        MaterialTheme.systemAccent = recorderBackend.systemAccentColor
+        MaterialTheme.hasSystemAccent = recorderBackend.hasDynamicSystemAccent
     }
+
+    Component.onCompleted: syncThemeFromBackend()
 
     Connections {
         target: recorderBackend
         function onThemeSettingsChanged() {
-            MaterialTheme.seedId = recorderBackend.themeSeedId
-            MaterialTheme.followSystemTheme = recorderBackend.followSystemTheme
-            MaterialTheme.manualDarkMode = recorderBackend.manualDarkMode
+            window.syncThemeFromBackend()
+        }
+        function onSystemThemeChanged() {
+            window.syncThemeFromBackend()
         }
         function onRecordingSaved(filePath, usedLiveTranscript) {
             if (usedLiveTranscript && filePath.length > 0) {
@@ -759,8 +763,8 @@ ApplicationWindow {
                 spacing: 6
 
                 Rectangle {
-                    width: 42
-                    height: 42
+                    Layout.preferredWidth: 42
+                    Layout.preferredHeight: 42
                     radius: 21
                     color: themeBtnArea.pressed
                            ? MaterialTheme.surfaceContainerHigh
@@ -787,8 +791,8 @@ ApplicationWindow {
                 }
 
                 Rectangle {
-                    width: 42
-                    height: 42
+                    Layout.preferredWidth: 42
+                    Layout.preferredHeight: 42
                     radius: 21
                     color: settingsBtnArea.pressed
                            ? MaterialTheme.surfaceContainerHigh
@@ -848,6 +852,7 @@ ApplicationWindow {
                     // Left Dominant Focal Anchor: Material 3 Recording Deck
                     Item {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.columnSpan: window.wideDesktop ? 7 : 1
                         Layout.alignment: Qt.AlignTop
                         implicitHeight: deckCard.implicitHeight
@@ -871,6 +876,7 @@ ApplicationWindow {
                             color: MaterialTheme.surfaceContainerLow
                             border.color: MaterialTheme.cardBorder
                             border.width: 1
+                            clip: true
                             Behavior on color { ColorAnimation { duration: 160 } }
 
                             ColumnLayout {
@@ -878,21 +884,22 @@ ApplicationWindow {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.top: parent.top
-                                anchors.leftMargin: window.compactLayout ? 20 : 32
-                                anchors.rightMargin: window.compactLayout ? 20 : 32
+                                anchors.leftMargin: window.compactLayout ? 18 : 32
+                                anchors.rightMargin: window.compactLayout ? 18 : 32
                                 anchors.topMargin: window.compactLayout ? 24 : 34
                                 spacing: 18
 
                                 // Top Quiet Status & Format Metadata
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     spacing: 8
 
                                     // Pulsing live dot when recording
                                     Rectangle {
                                         visible: recorderBackend.recording
-                                        width: 8
-                                        height: 8
+                                        Layout.preferredWidth: 8
+                                        Layout.preferredHeight: 8
                                         radius: 4
                                         color: MaterialTheme.record
 
@@ -915,8 +922,6 @@ ApplicationWindow {
                                                : (recorderBackend.paused ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant)
                                     }
 
-                                    Item { Layout.fillWidth: true }
-
                                     Label {
                                         text: {
                                             const rateStr = recorderBackend.sampleRate === 44100
@@ -929,8 +934,10 @@ ApplicationWindow {
                                         }
                                         font.pixelSize: 12
                                         color: MaterialTheme.onSurfaceVariant
+                                        horizontalAlignment: Text.AlignRight
                                         elide: Text.ElideRight
-                                        Layout.maximumWidth: window.compactLayout ? 205 : 360
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                     }
                                 }
 
@@ -1053,8 +1060,8 @@ ApplicationWindow {
                                         spacing: 12
 
                                         Rectangle {
-                                            width: 34
-                                            height: 34
+                                            Layout.preferredWidth: 34
+                                            Layout.preferredHeight: 34
                                             radius: 17
                                             color: whisperTranscriber.liveEnabled
                                                    ? MaterialTheme.primaryContainer
@@ -1073,12 +1080,16 @@ ApplicationWindow {
 
                                         ColumnLayout {
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
                                             spacing: 2
                                             Label {
                                                 text: qsTr("Live transcript")
                                                 font.pixelSize: 14
                                                 font.weight: Font.DemiBold
                                                 color: MaterialTheme.onSurface
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                             }
                                             Label {
                                                 text: whisperTranscriber.liveEnabled
@@ -1088,13 +1099,14 @@ ApplicationWindow {
                                                 color: MaterialTheme.onSurfaceVariant
                                                 elide: Text.ElideRight
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                             }
                                         }
 
                                         // Material 3 Switch Pill
                                         Rectangle {
-                                            width: 48
-                                            height: 28
+                                            Layout.preferredWidth: 48
+                                            Layout.preferredHeight: 28
                                             radius: 14
                                             color: whisperTranscriber.liveEnabled ? MaterialTheme.primary : MaterialTheme.surfaceContainerHigh
                                             border.color: whisperTranscriber.liveEnabled ? MaterialTheme.primary : MaterialTheme.outline
@@ -1602,17 +1614,21 @@ ApplicationWindow {
 
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 8
                                     Label {
                                         text: recorderBackend.platformLabel
                                         font.pixelSize: 12
                                         color: MaterialTheme.onSurfaceVariant
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                     }
                                     Label {
                                         text: qsTr("Seed: ") + MaterialTheme.seedName
                                         font.pixelSize: 12
                                         color: MaterialTheme.onSurfaceVariant
+                                        elide: Text.ElideRight
                                     }
                                 }
                             }
@@ -1622,6 +1638,7 @@ ApplicationWindow {
                     // Right Column (or Below on Mobile): Full Interactive Recent Recordings Cards (matches Web RecorderView)
                     ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.columnSpan: window.wideDesktop ? 5 : 1
                         Layout.alignment: Qt.AlignTop
                         spacing: 14
@@ -1844,26 +1861,27 @@ ApplicationWindow {
                                             anchors.fill: parent
                                             antialiasing: true
                                             smooth: true
-                                            canvasSize: Qt.size(Math.max(1, Math.ceil(width * window.dpr)), Math.max(1, Math.ceil(height * window.dpr)))
 
                                             property real ratio: recentCard.progressRatio
                                             property var barPeaks: recentCard.peaks
                                             property color playedColor: MaterialTheme.primary
                                             property color restColor: MaterialTheme.outlineVariant
 
+                                            onAvailableChanged: if (available) requestPaint()
                                             onRatioChanged: requestPaint()
                                             onBarPeaksChanged: requestPaint()
                                             onPlayedColorChanged: requestPaint()
                                             onRestColorChanged: requestPaint()
-                                            onWidthChanged: requestPaint()
+                                            onWidthChanged: if (width > 0 && height > 0) requestPaint()
+                                            onHeightChanged: if (width > 0 && height > 0) requestPaint()
                                             onVisibleChanged: if (visible) requestPaint()
 
                                             onPaint: {
                                                 if (width <= 0 || height <= 0) return
                                                 const ctx = getContext("2d")
+                                                if (!ctx) return
                                                 ctx.reset()
-                                                ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
-                                                ctx.scale(window.dpr, window.dpr)
+                                                ctx.clearRect(0, 0, width, height)
                                                 const arr = barPeaks || []
                                                 const n = arr.length
                                                 if (n === 0) return
@@ -1874,7 +1892,7 @@ ApplicationWindow {
                                                     const h = Math.max(5, arr[i] * (height - 4))
                                                     const x = i * (bw + gap)
                                                     const isPlayed = recentCard.isCurrent && (i / n) <= ratio
-                                                    ctx.fillStyle = isPlayed ? playedColor : restColor
+                                                    ctx.fillStyle = (isPlayed ? playedColor : restColor).toString()
                                                     ctx.beginPath()
                                                     ctx.roundedRect(x, midY - h / 2, bw, h, bw / 2, bw / 2)
                                                     ctx.fill()
@@ -2139,7 +2157,7 @@ ApplicationWindow {
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import QtQuick.Window
+import SonaRecorder
 
 Item {
     id: root
@@ -2155,8 +2173,6 @@ Item {
     property string actionTargetTitle: ""
     property string actionTargetMeta: ""
     property bool actionTargetStarred: false
-
-    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     signal requestNewRecording()
     signal requestWhisperSetup(string filePath, string title)
@@ -3007,26 +3023,27 @@ Item {
                                 id: cardWave
                                 anchors.fill: parent
                                 antialiasing: true
-                                canvasSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
+                                smooth: true
 
                                 property real ratio: card.progressRatio
                                 property var barPeaks: card.peaks
                                 property color playedColor: MaterialTheme.primary
                                 property color restColor: MaterialTheme.outlineVariant
-                                property real pixelRatio: root.dpr
 
+                                onAvailableChanged: if (available) requestPaint()
                                 onRatioChanged: requestPaint()
                                 onBarPeaksChanged: requestPaint()
                                 onPlayedColorChanged: requestPaint()
                                 onRestColorChanged: requestPaint()
-                                onPixelRatioChanged: requestPaint()
-                                onWidthChanged: requestPaint()
+                                onWidthChanged: if (width > 0 && height > 0) requestPaint()
+                                onHeightChanged: if (width > 0 && height > 0) requestPaint()
                                 onVisibleChanged: if (visible) requestPaint()
 
                                 onPaint: {
+                                    if (width <= 0 || height <= 0) return
                                     const ctx = getContext("2d")
+                                    if (!ctx) return
                                     ctx.reset()
-                                    ctx.scale(pixelRatio, pixelRatio)
                                     ctx.clearRect(0, 0, width, height)
                                     const arr = barPeaks || []
                                     const n = arr.length
@@ -3038,7 +3055,7 @@ Item {
                                         const h = Math.max(5, arr[i] * (height - 4))
                                         const x = i * (bw + gap)
                                         const isPlayed = card.isCurrent && (i / n) <= ratio
-                                        ctx.fillStyle = isPlayed ? playedColor : restColor
+                                        ctx.fillStyle = (isPlayed ? playedColor : restColor).toString()
                                         ctx.beginPath()
                                         ctx.roundedRect(x, midY - h / 2, bw, h, bw / 2, bw / 2)
                                         ctx.fill()
@@ -3571,26 +3588,27 @@ Item {
                             anchors.fill: parent
                             anchors.margins: 10
                             antialiasing: true
-                            canvasSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
+                            smooth: true
 
                             property real ratio: detailFlick.dProgressRatio
                             property var barPeaks: detailFlick.dPeaks
                             property color playedColor: MaterialTheme.primary
                             property color restColor: MaterialTheme.outlineVariant
-                            property real pixelRatio: root.dpr
 
+                            onAvailableChanged: if (available) requestPaint()
                             onRatioChanged: requestPaint()
                             onBarPeaksChanged: requestPaint()
                             onPlayedColorChanged: requestPaint()
                             onRestColorChanged: requestPaint()
-                            onPixelRatioChanged: requestPaint()
-                            onWidthChanged: requestPaint()
+                            onWidthChanged: if (width > 0 && height > 0) requestPaint()
+                            onHeightChanged: if (width > 0 && height > 0) requestPaint()
                             onVisibleChanged: if (visible) requestPaint()
 
                             onPaint: {
+                                if (width <= 0 || height <= 0) return
                                 const ctx = getContext("2d")
+                                if (!ctx) return
                                 ctx.reset()
-                                ctx.scale(pixelRatio, pixelRatio)
                                 ctx.clearRect(0, 0, width, height)
                                 const arr = barPeaks || []
                                 const n = arr.length
@@ -3602,7 +3620,7 @@ Item {
                                     const h = Math.max(6, arr[i] * (height - 4))
                                     const x = i * (bw + gap)
                                     const isPlayed = detailFlick.dIsCurrent && (i / n) <= ratio
-                                    ctx.fillStyle = isPlayed ? playedColor : restColor
+                                    ctx.fillStyle = (isPlayed ? playedColor : restColor).toString()
                                     ctx.beginPath()
                                     ctx.roundedRect(x, midY - h / 2, bw, h, bw / 2, bw / 2)
                                     ctx.fill()
@@ -4287,6 +4305,7 @@ Item {
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import SonaRecorder
 
 Popup {
     id: root
@@ -4660,8 +4679,8 @@ Popup {
                                 }
 
                                 Rectangle {
-                                    width: 20
-                                    height: 20
+                                    Layout.preferredWidth: 20
+                                    Layout.preferredHeight: 20
                                     radius: 10
                                     color: micItem.active ? MaterialTheme.primary : "transparent"
                                     border.color: micItem.active ? MaterialTheme.primary : MaterialTheme.outline
@@ -4691,7 +4710,7 @@ Popup {
                 // Hairline divider before Whisper Model section
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 1
+                    Layout.preferredHeight: 1
                     color: MaterialTheme.hairline
                 }
 
@@ -4721,6 +4740,7 @@ Popup {
 
                         Label {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             wrapMode: Text.Wrap
                             lineHeight: 1.35
                             text: qsTr("Running completely on-device. No audio or transcript data leaves your device.")
@@ -4744,8 +4764,8 @@ Popup {
                             spacing: 12
 
                             Rectangle {
-                                width: 38
-                                height: 38
+                                Layout.preferredWidth: 38
+                                Layout.preferredHeight: 38
                                 radius: 19
                                 color: MaterialTheme.primaryContainer
 
@@ -4759,10 +4779,12 @@ Popup {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 2
 
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     elide: Text.ElideRight
                                     text: whisperTranscriber.hasInstalledModel
                                           ? MaterialTheme.modelDisplayName(whisperTranscriber.activeModelId)
@@ -4774,6 +4796,7 @@ Popup {
 
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     wrapMode: Text.Wrap
                                     text: whisperTranscriber.downloading
                                           ? qsTr("Downloading… ") + whisperTranscriber.downloadProgress + "%"
@@ -4786,8 +4809,8 @@ Popup {
                             }
 
                             Rectangle {
-                                height: 38
-                                width: switchWhisperLbl.implicitWidth + 24
+                                Layout.preferredHeight: 38
+                                Layout.preferredWidth: switchWhisperLbl.implicitWidth + 24
                                 radius: 19
                                 color: MaterialTheme.primaryContainer
                                 opacity: whisperTranscriber.busy ? 0.55 : 1.0
@@ -5244,6 +5267,7 @@ Popup {
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import SonaRecorder
 
 Popup {
     id: root

@@ -46,8 +46,27 @@ qt_add_executable(sona-recorder
     src/WhisperTranscriber.cpp
 )
 
+set_source_files_properties(qml/Main.qml PROPERTIES
+    QT_RESOURCE_ALIAS Main.qml
+)
 set_source_files_properties(qml/MaterialTheme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
+    QT_RESOURCE_ALIAS MaterialTheme.qml
+)
+set_source_files_properties(qml/SonaIcon.qml PROPERTIES
+    QT_RESOURCE_ALIAS SonaIcon.qml
+)
+set_source_files_properties(qml/WaveformView.qml PROPERTIES
+    QT_RESOURCE_ALIAS WaveformView.qml
+)
+set_source_files_properties(qml/RecordingsPage.qml PROPERTIES
+    QT_RESOURCE_ALIAS RecordingsPage.qml
+)
+set_source_files_properties(qml/SettingsSheet.qml PROPERTIES
+    QT_RESOURCE_ALIAS SettingsSheet.qml
+)
+set_source_files_properties(qml/WhisperModal.qml PROPERTIES
+    QT_RESOURCE_ALIAS WhisperModal.qml
 )
 
 qt_add_qml_module(sona-recorder
@@ -176,6 +195,7 @@ int main(int argc, char *argv[])
 #include <QAudioDevice>
 #include <QAudioFormat>
 #include <QAudioSource>
+#include <QColor>
 #include <QFile>
 #include <QIODevice>
 #include <QMediaCaptureSession>
@@ -217,10 +237,13 @@ class AudioRecorderBackend : public QObject
     Q_PROPERTY(QString activeInputDeviceLabel READ activeInputDeviceLabel NOTIFY devicesChanged)
     Q_PROPERTY(QVariantList currentMarkers READ currentMarkers NOTIFY markersChanged)
 
-    // Persisted theme settings
+    // Persisted theme settings + OS theme / accent detection
     Q_PROPERTY(QString themeSeedId READ themeSeedId WRITE setThemeSeedId NOTIFY themeSettingsChanged)
     Q_PROPERTY(bool followSystemTheme READ followSystemTheme WRITE setFollowSystemTheme NOTIFY themeSettingsChanged)
     Q_PROPERTY(bool manualDarkMode READ manualDarkMode WRITE setManualDarkMode NOTIFY themeSettingsChanged)
+    Q_PROPERTY(bool systemDarkMode READ systemDarkMode NOTIFY systemThemeChanged)
+    Q_PROPERTY(QColor systemAccentColor READ systemAccentColor NOTIFY systemThemeChanged)
+    Q_PROPERTY(bool hasDynamicSystemAccent READ hasDynamicSystemAccent NOTIFY systemThemeChanged)
 
 public:
     explicit AudioRecorderBackend(RecordingModel *model, QObject *parent = nullptr);
@@ -252,6 +275,9 @@ public:
     QString themeSeedId() const { return m_themeSeedId; }
     bool followSystemTheme() const { return m_followSystemTheme; }
     bool manualDarkMode() const { return m_manualDarkMode; }
+    bool systemDarkMode() const { return m_systemDarkMode; }
+    QColor systemAccentColor() const { return m_systemAccentColor; }
+    bool hasDynamicSystemAccent() const { return m_hasDynamicSystemAccent; }
 
     void setFormatId(const QString &formatId);
     void setSampleRate(int rate);
@@ -284,6 +310,7 @@ signals:
     void playbackChanged();
     void settingsChanged();
     void themeSettingsChanged();
+    void systemThemeChanged();
     void devicesChanged();
     void markersChanged();
     void errorMessageChanged();
@@ -291,6 +318,7 @@ signals:
     void recordingSaved(const QString &filePath, bool usedLiveTranscript);
 
 private:
+    void refreshSystemTheme();
     void ensureMicrophonePermissionAndStart();
     void startLivePcmRecording();
     void handleLiveAudioReadyRead();
@@ -326,6 +354,9 @@ private:
     QString m_themeSeedId = QStringLiteral("${config.seedId}");
     bool m_followSystemTheme = ${followSystem ? 'true' : 'false'};
     bool m_manualDarkMode = ${config.isDarkDefault ? 'true' : 'false'};
+    bool m_systemDarkMode = false;
+    QColor m_systemAccentColor = QColor(QStringLiteral("#006874"));
+    bool m_hasDynamicSystemAccent = false;
 
     QString m_storageDir;
     QString m_currentOutputPath;
@@ -352,11 +383,13 @@ private:
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMediaDevices>
+#include <QPalette>
 #if QT_CONFIG(permissions)
 #include <QPermissions>
 #endif
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <QtEndian>
 #include <QtMath>
 #include <cmath>
@@ -441,7 +474,62 @@ AudioRecorderBackend::AudioRecorderBackend(RecordingModel *model, QObject *paren
         emit waveformSampleReady(m_currentLevel);
     });
 
+    refreshSystemTheme();
+    if (qGuiApp) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+        if (auto *hints = QGuiApplication::styleHints()) {
+            connect(hints, &QStyleHints::colorSchemeChanged, this, [this](Qt::ColorScheme) {
+                refreshSystemTheme();
+            });
+        }
+#endif
+        connect(qGuiApp, &QGuiApplication::paletteChanged, this, [this](const QPalette &) {
+            refreshSystemTheme();
+        });
+    }
+
     m_model->scanDirectory(m_storageDir);
+}
+
+void AudioRecorderBackend::refreshSystemTheme()
+{
+    bool dark = false;
+    const QPalette pal = QGuiApplication::palette();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    const auto *hints = QGuiApplication::styleHints();
+    const auto scheme = hints ? hints->colorScheme() : Qt::ColorScheme::Unknown;
+    if (scheme == Qt::ColorScheme::Dark) {
+        dark = true;
+    } else if (scheme == Qt::ColorScheme::Light) {
+        dark = false;
+    } else {
+        dark = pal.color(QPalette::Window).lightness() < 128;
+    }
+#else
+    dark = pal.color(QPalette::Window).lightness() < 128;
+#endif
+
+    QColor accent;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    accent = pal.color(QPalette::Active, QPalette::Accent);
+    if (!accent.isValid() || accent.hslSaturationF() <= 0.14f) {
+        accent = pal.color(QPalette::Active, QPalette::Highlight);
+    }
+#else
+    accent = pal.color(QPalette::Active, QPalette::Highlight);
+#endif
+
+    const bool hasChromatic = accent.isValid() && accent.hslSaturationF() > 0.14f;
+    const QColor resolvedAccent = hasChromatic ? accent : QColor(QStringLiteral("#006874"));
+
+    if (m_systemDarkMode != dark
+        || m_systemAccentColor != resolvedAccent
+        || m_hasDynamicSystemAccent != hasChromatic) {
+        m_systemDarkMode = dark;
+        m_systemAccentColor = resolvedAccent;
+        m_hasDynamicSystemAccent = hasChromatic;
+        emit systemThemeChanged();
+    }
 }
 
 void AudioRecorderBackend::setWhisperTranscriber(WhisperTranscriber *transcriber)

@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Window
+import SonaRecorder
 
 Item {
     id: root
@@ -7,7 +7,6 @@ Item {
     property color color: MaterialTheme.onSurface
     property int size: 20
     property bool filled: false
-    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     implicitWidth: size
     implicitHeight: size
@@ -18,7 +17,6 @@ Item {
     onColorChanged: canvas.requestPaint()
     onFilledChanged: canvas.requestPaint()
     onSizeChanged: canvas.requestPaint()
-    onDprChanged: canvas.requestPaint()
     onWidthChanged: if (width > 0 && height > 0) canvas.requestPaint()
     onHeightChanged: if (width > 0 && height > 0) canvas.requestPaint()
     onVisibleChanged: if (visible) canvas.requestPaint()
@@ -29,17 +27,21 @@ Item {
         anchors.fill: parent
         antialiasing: true
         smooth: true
-        canvasSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
+
+        onAvailableChanged: if (available) requestPaint()
+        onWidthChanged: if (width > 0 && height > 0) requestPaint()
+        onHeightChanged: if (width > 0 && height > 0) requestPaint()
 
         onPaint: {
             if (width <= 0 || height <= 0) return
             const ctx = getContext("2d")
+            if (!ctx) return
             ctx.reset()
-            ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
-            const s = (Math.min(width, height) * root.dpr) / 24.0
+            ctx.clearRect(0, 0, width, height)
+            const s = Math.min(width, height) / 24.0
             ctx.scale(s, s)
-            ctx.strokeStyle = root.color
-            ctx.fillStyle = root.color
+            ctx.strokeStyle = root.color.toString()
+            ctx.fillStyle = root.color.toString()
             ctx.lineWidth = 1.9
             ctx.lineCap = "round"
             ctx.lineJoin = "round"
@@ -76,7 +78,8 @@ Item {
             } else if (n === "moon") {
                 ctx.beginPath()
                 ctx.arc(12.2, 12.2, 8.0, 0.34 * Math.PI, 1.72 * Math.PI, false)
-                ctx.quadraticCurveTo(10.6, 13.0, 15.6, 19.3)
+                ctx.quadraticCurveTo(10.6, 13.0, 16.05, 19.21)
+                ctx.closePath()
                 ctx.stroke()
             } else if (n === "sun") {
                 ctx.beginPath()

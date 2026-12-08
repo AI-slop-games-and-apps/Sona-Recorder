@@ -5,16 +5,14 @@ QtObject {
     id: root
 
     // Syncs with Debian (xdg-desktop-portal / KDE / GNOME) & Android 12+ (Material You)
+    // OS dark mode and accent color are detected safely in C++ (AudioRecorderBackend) and synced here.
     property string seedId: "teal"
     property bool followSystemTheme: true
     property bool manualDarkMode: false
-    readonly property bool systemDark: Application.styleHints.colorScheme === Qt.ColorScheme.Dark
+    property bool systemDark: false
+    property color systemAccent: "#006874"
+    property bool hasSystemAccent: false
     readonly property bool darkMode: followSystemTheme ? systemDark : manualDarkMode
-
-    property SystemPalette sysPalette: SystemPalette {
-        colorGroup: SystemPalette.Active
-    }
-    readonly property color systemAccent: sysPalette.accent
 
     readonly property var seedMap: ({
     "teal": {
@@ -210,18 +208,13 @@ QtObject {
         }
     }
 })
-    readonly property var currentSeed: seedMap[seedId] || seedMap["teal"]
+    readonly property var currentSeed: seedMap[seedId] ? seedMap[seedId] : seedMap["teal"]
 
-    // Check whether OS SystemPalette.accent is genuinely chromatic (avoids dull grey/black Qt fallbacks)
-    readonly property real systemAccentSat: {
-        const mx = Math.max(systemAccent.r, systemAccent.g, systemAccent.b)
-        const mn = Math.min(systemAccent.r, systemAccent.g, systemAccent.b)
-        const d = mx - mn
-        if (d < 0.001) return 0
-        const l = (mx + mn) * 0.5
-        return l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn)
+    readonly property bool useDynamicSystemAccent: followSystemTheme && hasSystemAccent
+
+    function pad2(n) {
+        return (n < 10 ? "0" : "") + n
     }
-    readonly property bool useDynamicSystemAccent: followSystemTheme && systemAccentSat > 0.14
 
     function clamp01(v) {
         return Math.max(0.0, Math.min(1.0, v))
@@ -353,7 +346,7 @@ QtObject {
         const min = Math.floor(totalSec / 60)
         const sec = totalSec % 60
         const tenths = Math.floor((clamped % 1000) / 100)
-        return String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0") + "." + tenths
+        return pad2(min) + ":" + pad2(sec) + "." + tenths
     }
 
     function formatShortDuration(ms) {
@@ -362,9 +355,9 @@ QtObject {
         const min = Math.floor((totalSec % 3600) / 60)
         const sec = totalSec % 60
         if (hours > 0) {
-            return hours + ":" + String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0")
+            return hours + ":" + pad2(min) + ":" + pad2(sec)
         }
-        return String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0")
+        return pad2(min) + ":" + pad2(sec)
     }
 
     function formatFileSize(bytes) {

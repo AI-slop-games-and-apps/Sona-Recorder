@@ -10,11 +10,13 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMediaDevices>
+#include <QPalette>
 #if QT_CONFIG(permissions)
 #include <QPermissions>
 #endif
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <QtEndian>
 #include <QtMath>
 #include <cmath>
@@ -99,7 +101,62 @@ AudioRecorderBackend::AudioRecorderBackend(RecordingModel *model, QObject *paren
         emit waveformSampleReady(m_currentLevel);
     });
 
+    refreshSystemTheme();
+    if (qGuiApp) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+        if (auto *hints = QGuiApplication::styleHints()) {
+            connect(hints, &QStyleHints::colorSchemeChanged, this, [this](Qt::ColorScheme) {
+                refreshSystemTheme();
+            });
+        }
+#endif
+        connect(qGuiApp, &QGuiApplication::paletteChanged, this, [this](const QPalette &) {
+            refreshSystemTheme();
+        });
+    }
+
     m_model->scanDirectory(m_storageDir);
+}
+
+void AudioRecorderBackend::refreshSystemTheme()
+{
+    bool dark = false;
+    const QPalette pal = QGuiApplication::palette();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    const auto *hints = QGuiApplication::styleHints();
+    const auto scheme = hints ? hints->colorScheme() : Qt::ColorScheme::Unknown;
+    if (scheme == Qt::ColorScheme::Dark) {
+        dark = true;
+    } else if (scheme == Qt::ColorScheme::Light) {
+        dark = false;
+    } else {
+        dark = pal.color(QPalette::Window).lightness() < 128;
+    }
+#else
+    dark = pal.color(QPalette::Window).lightness() < 128;
+#endif
+
+    QColor accent;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    accent = pal.color(QPalette::Active, QPalette::Accent);
+    if (!accent.isValid() || accent.hslSaturationF() <= 0.14f) {
+        accent = pal.color(QPalette::Active, QPalette::Highlight);
+    }
+#else
+    accent = pal.color(QPalette::Active, QPalette::Highlight);
+#endif
+
+    const bool hasChromatic = accent.isValid() && accent.hslSaturationF() > 0.14f;
+    const QColor resolvedAccent = hasChromatic ? accent : QColor(QStringLiteral("#006874"));
+
+    if (m_systemDarkMode != dark
+        || m_systemAccentColor != resolvedAccent
+        || m_hasDynamicSystemAccent != hasChromatic) {
+        m_systemDarkMode = dark;
+        m_systemAccentColor = resolvedAccent;
+        m_hasDynamicSystemAccent = hasChromatic;
+        emit systemThemeChanged();
+    }
 }
 
 void AudioRecorderBackend::setWhisperTranscriber(WhisperTranscriber *transcriber)

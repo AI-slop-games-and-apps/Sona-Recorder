@@ -6,6 +6,7 @@
 #include <QAudioDevice>
 #include <QAudioFormat>
 #include <QAudioSource>
+#include <QColor>
 #include <QFile>
 #include <QIODevice>
 #include <QMediaCaptureSession>
@@ -47,10 +48,13 @@ class AudioRecorderBackend : public QObject
     Q_PROPERTY(QString activeInputDeviceLabel READ activeInputDeviceLabel NOTIFY devicesChanged)
     Q_PROPERTY(QVariantList currentMarkers READ currentMarkers NOTIFY markersChanged)
 
-    // Persisted theme settings
+    // Persisted theme settings + OS theme / accent detection
     Q_PROPERTY(QString themeSeedId READ themeSeedId WRITE setThemeSeedId NOTIFY themeSettingsChanged)
     Q_PROPERTY(bool followSystemTheme READ followSystemTheme WRITE setFollowSystemTheme NOTIFY themeSettingsChanged)
     Q_PROPERTY(bool manualDarkMode READ manualDarkMode WRITE setManualDarkMode NOTIFY themeSettingsChanged)
+    Q_PROPERTY(bool systemDarkMode READ systemDarkMode NOTIFY systemThemeChanged)
+    Q_PROPERTY(QColor systemAccentColor READ systemAccentColor NOTIFY systemThemeChanged)
+    Q_PROPERTY(bool hasDynamicSystemAccent READ hasDynamicSystemAccent NOTIFY systemThemeChanged)
 
 public:
     explicit AudioRecorderBackend(RecordingModel *model, QObject *parent = nullptr);
@@ -82,6 +86,9 @@ public:
     QString themeSeedId() const { return m_themeSeedId; }
     bool followSystemTheme() const { return m_followSystemTheme; }
     bool manualDarkMode() const { return m_manualDarkMode; }
+    bool systemDarkMode() const { return m_systemDarkMode; }
+    QColor systemAccentColor() const { return m_systemAccentColor; }
+    bool hasDynamicSystemAccent() const { return m_hasDynamicSystemAccent; }
 
     void setFormatId(const QString &formatId);
     void setSampleRate(int rate);
@@ -114,6 +121,7 @@ signals:
     void playbackChanged();
     void settingsChanged();
     void themeSettingsChanged();
+    void systemThemeChanged();
     void devicesChanged();
     void markersChanged();
     void errorMessageChanged();
@@ -121,6 +129,7 @@ signals:
     void recordingSaved(const QString &filePath, bool usedLiveTranscript);
 
 private:
+    void refreshSystemTheme();
     void ensureMicrophonePermissionAndStart();
     void startLivePcmRecording();
     void handleLiveAudioReadyRead();
@@ -156,6 +165,9 @@ private:
     QString m_themeSeedId = QStringLiteral("teal");
     bool m_followSystemTheme = true;
     bool m_manualDarkMode = false;
+    bool m_systemDarkMode = false;
+    QColor m_systemAccentColor = QColor(QStringLiteral("#006874"));
+    bool m_hasDynamicSystemAccent = false;
 
     QString m_storageDir;
     QString m_currentOutputPath;

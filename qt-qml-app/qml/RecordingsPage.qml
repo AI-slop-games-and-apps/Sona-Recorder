@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import QtQuick.Window
+import SonaRecorder
 
 Item {
     id: root
@@ -18,8 +18,6 @@ Item {
     property string actionTargetTitle: ""
     property string actionTargetMeta: ""
     property bool actionTargetStarred: false
-
-    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     signal requestNewRecording()
     signal requestWhisperSetup(string filePath, string title)
@@ -870,26 +868,27 @@ Item {
                                 id: cardWave
                                 anchors.fill: parent
                                 antialiasing: true
-                                canvasSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
+                                smooth: true
 
                                 property real ratio: card.progressRatio
                                 property var barPeaks: card.peaks
                                 property color playedColor: MaterialTheme.primary
                                 property color restColor: MaterialTheme.outlineVariant
-                                property real pixelRatio: root.dpr
 
+                                onAvailableChanged: if (available) requestPaint()
                                 onRatioChanged: requestPaint()
                                 onBarPeaksChanged: requestPaint()
                                 onPlayedColorChanged: requestPaint()
                                 onRestColorChanged: requestPaint()
-                                onPixelRatioChanged: requestPaint()
-                                onWidthChanged: requestPaint()
+                                onWidthChanged: if (width > 0 && height > 0) requestPaint()
+                                onHeightChanged: if (width > 0 && height > 0) requestPaint()
                                 onVisibleChanged: if (visible) requestPaint()
 
                                 onPaint: {
+                                    if (width <= 0 || height <= 0) return
                                     const ctx = getContext("2d")
+                                    if (!ctx) return
                                     ctx.reset()
-                                    ctx.scale(pixelRatio, pixelRatio)
                                     ctx.clearRect(0, 0, width, height)
                                     const arr = barPeaks || []
                                     const n = arr.length
@@ -901,7 +900,7 @@ Item {
                                         const h = Math.max(5, arr[i] * (height - 4))
                                         const x = i * (bw + gap)
                                         const isPlayed = card.isCurrent && (i / n) <= ratio
-                                        ctx.fillStyle = isPlayed ? playedColor : restColor
+                                        ctx.fillStyle = (isPlayed ? playedColor : restColor).toString()
                                         ctx.beginPath()
                                         ctx.roundedRect(x, midY - h / 2, bw, h, bw / 2, bw / 2)
                                         ctx.fill()
@@ -1434,26 +1433,27 @@ Item {
                             anchors.fill: parent
                             anchors.margins: 10
                             antialiasing: true
-                            canvasSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
+                            smooth: true
 
                             property real ratio: detailFlick.dProgressRatio
                             property var barPeaks: detailFlick.dPeaks
                             property color playedColor: MaterialTheme.primary
                             property color restColor: MaterialTheme.outlineVariant
-                            property real pixelRatio: root.dpr
 
+                            onAvailableChanged: if (available) requestPaint()
                             onRatioChanged: requestPaint()
                             onBarPeaksChanged: requestPaint()
                             onPlayedColorChanged: requestPaint()
                             onRestColorChanged: requestPaint()
-                            onPixelRatioChanged: requestPaint()
-                            onWidthChanged: requestPaint()
+                            onWidthChanged: if (width > 0 && height > 0) requestPaint()
+                            onHeightChanged: if (width > 0 && height > 0) requestPaint()
                             onVisibleChanged: if (visible) requestPaint()
 
                             onPaint: {
+                                if (width <= 0 || height <= 0) return
                                 const ctx = getContext("2d")
+                                if (!ctx) return
                                 ctx.reset()
-                                ctx.scale(pixelRatio, pixelRatio)
                                 ctx.clearRect(0, 0, width, height)
                                 const arr = barPeaks || []
                                 const n = arr.length
@@ -1465,7 +1465,7 @@ Item {
                                     const h = Math.max(6, arr[i] * (height - 4))
                                     const x = i * (bw + gap)
                                     const isPlayed = detailFlick.dIsCurrent && (i / n) <= ratio
-                                    ctx.fillStyle = isPlayed ? playedColor : restColor
+                                    ctx.fillStyle = (isPlayed ? playedColor : restColor).toString()
                                     ctx.beginPath()
                                     ctx.roundedRect(x, midY - h / 2, bw, h, bw / 2, bw / 2)
                                     ctx.fill()

@@ -30,8 +30,27 @@ qt_add_executable(sona-recorder
     src/WhisperTranscriber.cpp
 )
 
+set_source_files_properties(qml/Main.qml PROPERTIES
+    QT_RESOURCE_ALIAS Main.qml
+)
 set_source_files_properties(qml/MaterialTheme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
+    QT_RESOURCE_ALIAS MaterialTheme.qml
+)
+set_source_files_properties(qml/SonaIcon.qml PROPERTIES
+    QT_RESOURCE_ALIAS SonaIcon.qml
+)
+set_source_files_properties(qml/WaveformView.qml PROPERTIES
+    QT_RESOURCE_ALIAS WaveformView.qml
+)
+set_source_files_properties(qml/RecordingsPage.qml PROPERTIES
+    QT_RESOURCE_ALIAS RecordingsPage.qml
+)
+set_source_files_properties(qml/SettingsSheet.qml PROPERTIES
+    QT_RESOURCE_ALIAS SettingsSheet.qml
+)
+set_source_files_properties(qml/WhisperModal.qml PROPERTIES
+    QT_RESOURCE_ALIAS WhisperModal.qml
 )
 
 qt_add_qml_module(sona-recorder

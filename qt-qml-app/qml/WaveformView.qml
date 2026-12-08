@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Window
+import SonaRecorder
 
 Rectangle {
     id: root
@@ -10,7 +10,6 @@ Rectangle {
     property color baselineColor: MaterialTheme.outlineVariant
     property var samples: []
     property int maxBars: 56
-    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     radius: 20
     color: MaterialTheme.surface
@@ -33,7 +32,6 @@ Rectangle {
     onBaselineColorChanged: canvas.requestPaint()
     onActiveChanged: canvas.requestPaint()
     onPausedChanged: canvas.requestPaint()
-    onDprChanged: canvas.requestPaint()
     onVisibleChanged: if (visible) canvas.requestPaint()
 
     Canvas {
@@ -45,19 +43,22 @@ Rectangle {
         anchors.bottomMargin: 14
         antialiasing: true
         smooth: true
-        canvasSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
+
+        onAvailableChanged: if (available) requestPaint()
+        onWidthChanged: if (width > 0 && height > 0) requestPaint()
+        onHeightChanged: if (width > 0 && height > 0) requestPaint()
 
         onPaint: {
             if (width <= 0 || height <= 0) return
             const ctx = getContext("2d")
+            if (!ctx) return
             ctx.reset()
-            ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
-            ctx.scale(root.dpr, root.dpr)
+            ctx.clearRect(0, 0, width, height)
 
             const midY = height / 2
 
             // Clean minimalist center reference line (matches web LiveWaveformCanvas)
-            ctx.strokeStyle = root.baselineColor
+            ctx.strokeStyle = root.baselineColor.toString()
             ctx.globalAlpha = 0.7
             ctx.lineWidth = 1.25
             ctx.beginPath()
@@ -75,7 +76,7 @@ Rectangle {
             const barWidth = Math.max(3.0, Math.min(5.0, (width - (root.maxBars - 1) * gap) / root.maxBars))
             const step = barWidth + gap
 
-            ctx.fillStyle = root.barColor
+            ctx.fillStyle = root.barColor.toString()
             for (let i = 0; i < count; i++) {
                 const amp = root.samples[i]
                 const barH = Math.max(6, amp * (height - 14))
