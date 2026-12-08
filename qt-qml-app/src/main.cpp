@@ -1,3 +1,4 @@
+#include <QFont>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -14,6 +15,11 @@ int main(int argc, char *argv[])
     app.setOrganizationDomain(QStringLiteral("sona.org"));
     app.setApplicationName(QStringLiteral("Sona Recorder"));
     app.setApplicationVersion(QStringLiteral("1.0.0"));
+
+    // Smooth modern Material 3 typography on Debian (Inter/Noto/Roboto) and Android (Roboto)
+    QFont appFont = app.font();
+    appFont.setStyleStrategy(QFont::PreferAntialias);
+    app.setFont(appFont);
 
     // Enforce Qt Quick Controls 2 Material 3 styling on Debian and Android
     QQuickStyle::setStyle(QStringLiteral("Material"));

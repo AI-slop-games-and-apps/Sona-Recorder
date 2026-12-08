@@ -8,7 +8,7 @@ import {
 
 interface WhisperModelModalProps {
   open: boolean;
-  mode?: 'transcribe' | 'live-setup';
+  mode?: 'transcribe' | 'live-setup' | 'settings';
   targetTitle?: string;
   installedModels: WhisperModelId[];
   activeModel: WhisperModelId | null;
@@ -70,7 +70,7 @@ export function WhisperModelModal({
       onClick={() => {
         if (!isDownloading) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/45 backdrop-blur-xs sm:items-center sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -94,9 +94,11 @@ export function WhisperModelModal({
             <p className="mt-1 text-xs sm:text-sm leading-snug text-[var(--m3-on-surface-variant)]">
               {mode === 'live-setup'
                 ? 'Enable live on-device speech-to-text while recording (Whisper Tiny recommended)'
-                : targetTitle
-                  ? `Transcribe "${targetTitle}" offline with Whisper`
-                  : 'Choose a local Whisper model for offline transcription'}
+                : mode === 'settings'
+                  ? 'Choose or switch your local Whisper model for on-device transcription'
+                  : targetTitle
+                    ? `Transcribe "${targetTitle}" offline with Whisper`
+                    : 'Choose a local Whisper model for offline transcription'}
             </p>
           </div>
           <button
@@ -245,7 +247,9 @@ export function WhisperModelModal({
             <p className="mt-1.5 text-[11px] text-[var(--m3-on-surface-variant)]">
               {mode === 'live-setup'
                 ? 'Caching locally in browser storage · live transcript enables automatically when ready'
-                : 'Caching locally in browser storage · transcription starts automatically when ready'}
+                : mode === 'settings'
+                  ? 'Caching locally in browser storage · active model updates automatically when ready'
+                  : 'Caching locally in browser storage · transcription starts automatically when ready'}
             </p>
           </div>
         )}
@@ -273,7 +277,9 @@ export function WhisperModelModal({
               <span>
                 {mode === 'live-setup'
                   ? `Enable with ${selectedModel.name}`
-                  : `Transcribe with ${selectedModel.name}`}
+                  : mode === 'settings'
+                    ? `Switch to ${selectedModel.name}`
+                    : `Transcribe with ${selectedModel.name}`}
               </span>
             ) : (
               <>
@@ -281,7 +287,9 @@ export function WhisperModelModal({
                 <span>
                   {mode === 'live-setup'
                     ? `Download & Enable (${selectedModel.sizeLabel})`
-                    : `Download & Transcribe (${selectedModel.sizeLabel})`}
+                    : mode === 'settings'
+                      ? `Download & Switch (${selectedModel.sizeLabel})`
+                      : `Download & Transcribe (${selectedModel.sizeLabel})`}
                 </span>
               </>
             )}

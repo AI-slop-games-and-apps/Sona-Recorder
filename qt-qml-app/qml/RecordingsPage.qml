@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Window
 
 Item {
     id: root
@@ -17,6 +18,8 @@ Item {
     property string actionTargetTitle: ""
     property string actionTargetMeta: ""
     property bool actionTargetStarred: false
+
+    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     signal requestNewRecording()
     signal requestWhisperSetup(string filePath, string title)
@@ -71,6 +74,7 @@ Item {
                         text: qsTr("Library")
                         font.pixelSize: 24
                         font.weight: Font.Bold
+                        font.letterSpacing: -0.4
                         color: MaterialTheme.onSurface
                         Layout.fillWidth: true
                     }
@@ -80,7 +84,12 @@ Item {
                         width: 44
                         height: 44
                         radius: 22
-                        color: root.mobileSearchOpen ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainer
+                        color: root.mobileSearchOpen ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                        border.color: root.mobileSearchOpen ? MaterialTheme.primary : MaterialTheme.cardBorder
+                        border.width: 1
+                        scale: mSearchArea.pressed ? 0.94 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 140 } }
 
                         SonaIcon {
                             anchors.centerIn: parent
@@ -90,6 +99,7 @@ Item {
                         }
 
                         MouseArea {
+                            id: mSearchArea
                             anchors.fill: parent
                             onClicked: {
                                 root.mobileSearchOpen = !root.mobileSearchOpen
@@ -104,7 +114,12 @@ Item {
                         width: 44
                         height: 44
                         radius: 22
-                        color: viewPopup.opened ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainer
+                        color: viewPopup.opened ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                        border.color: viewPopup.opened ? MaterialTheme.primary : MaterialTheme.cardBorder
+                        border.width: 1
+                        scale: mViewArea.pressed ? 0.94 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 140 } }
 
                         SonaIcon {
                             anchors.centerIn: parent
@@ -114,6 +129,7 @@ Item {
                         }
 
                         MouseArea {
+                            id: mViewArea
                             anchors.fill: parent
                             onClicked: viewPopup.open()
                         }
@@ -127,6 +143,8 @@ Item {
                     height: 44
                     radius: 22
                     color: MaterialTheme.surfaceContainerLow
+                    border.color: mSearchField.activeFocus ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: mSearchField.activeFocus ? 1.5 : 1
 
                     RowLayout {
                         anchors.fill: parent
@@ -141,6 +159,7 @@ Item {
                         }
 
                         TextField {
+                            id: mSearchField
                             Layout.fillWidth: true
                             placeholderText: qsTr("Search recordings")
                             text: recordingModel.searchQuery
@@ -193,6 +212,7 @@ Item {
                             text: qsTr("Library")
                             font.pixelSize: 28
                             font.weight: Font.Bold
+                            font.letterSpacing: -0.5
                             color: MaterialTheme.onSurface
                         }
                         Label {
@@ -212,6 +232,11 @@ Item {
                         width: newRecRow.implicitWidth + 32
                         radius: 22
                         color: MaterialTheme.primaryContainer
+                        border.color: newRecArea.containsMouse ? MaterialTheme.primary : "transparent"
+                        border.width: 1
+                        scale: newRecArea.pressed ? 0.97 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 140 } }
 
                         RowLayout {
                             id: newRecRow
@@ -231,7 +256,9 @@ Item {
                         }
 
                         MouseArea {
+                            id: newRecArea
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: root.requestNewRecording()
                         }
@@ -249,6 +276,8 @@ Item {
                         height: 44
                         radius: 22
                         color: MaterialTheme.surfaceContainerLow
+                        border.color: dSearchField.activeFocus ? MaterialTheme.primary : MaterialTheme.cardBorder
+                        border.width: dSearchField.activeFocus ? 1.5 : 1
 
                         RowLayout {
                             anchors.fill: parent
@@ -263,8 +292,9 @@ Item {
                             }
 
                             TextField {
+                                id: dSearchField
                                 Layout.fillWidth: true
-                                placeholderText: qsTr("Search by title or format")
+                                placeholderText: qsTr("Search by title, format, or transcript")
                                 text: recordingModel.searchQuery
                                 onTextChanged: recordingModel.searchQuery = text
                                 font.pixelSize: 14
@@ -303,6 +333,8 @@ Item {
                         height: 42
                         radius: 21
                         color: MaterialTheme.surfaceContainer
+                        border.color: MaterialTheme.cardBorder
+                        border.width: 1
                         implicitWidth: filterRow.implicitWidth + 8
 
                         RowLayout {
@@ -322,7 +354,8 @@ Item {
                                     height: 34
                                     width: fLbl.implicitWidth + 26
                                     radius: 17
-                                    color: active ? MaterialTheme.surfaceElevated : "transparent"
+                                    color: active ? MaterialTheme.surfaceElevated : (fArea.containsMouse ? MaterialTheme.surfaceContainerHigh : "transparent")
+                                    Behavior on color { ColorAnimation { duration: 140 } }
 
                                     Label {
                                         id: fLbl
@@ -334,7 +367,9 @@ Item {
                                     }
 
                                     MouseArea {
+                                        id: fArea
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: recordingModel.filterMode = fPill.modelData.id
                                     }
@@ -349,7 +384,12 @@ Item {
                         height: 42
                         width: deskViewRow.implicitWidth + 28
                         radius: 21
-                        color: viewPopup.opened ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                        color: viewPopup.opened
+                               ? MaterialTheme.primaryContainer
+                               : (dViewArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                        border.color: viewPopup.opened ? MaterialTheme.primary : MaterialTheme.cardBorder
+                        border.width: 1
+                        Behavior on color { ColorAnimation { duration: 140 } }
 
                         RowLayout {
                             id: deskViewRow
@@ -369,7 +409,9 @@ Item {
                         }
 
                         MouseArea {
+                            id: dViewArea
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: viewPopup.open()
                         }
@@ -397,7 +439,9 @@ Item {
                 Layout.rightMargin: root.compactLayout ? 16 : 28
                 radius: MaterialTheme.radiusLarge
                 color: MaterialTheme.surfaceContainerLow
-                implicitHeight: emptyCol.implicitHeight + 56
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+                implicitHeight: emptyCol.implicitHeight + 60
 
                 ColumnLayout {
                     id: emptyCol
@@ -435,6 +479,8 @@ Item {
                         width: resetLbl.implicitWidth + 36
                         radius: 20
                         color: MaterialTheme.primary
+                        scale: resetArea.pressed ? 0.96 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
 
                         Label {
                             id: resetLbl
@@ -446,6 +492,7 @@ Item {
                         }
 
                         MouseArea {
+                            id: resetArea
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
@@ -490,10 +537,18 @@ Item {
                         ? Math.max(0, Math.min(1, recorderBackend.playbackPositionMs / durationMs))
                         : 0
 
+                    HoverHandler { id: cardHover }
+
                     width: ListView.view.width
-                    implicitHeight: root.briefView ? (briefRowLayout.implicitHeight + 26) : (expandedCol.implicitHeight + 32)
+                    implicitHeight: root.briefView ? (briefRowLayout.implicitHeight + 28) : (expandedCol.implicitHeight + 36)
                     radius: root.briefView ? MaterialTheme.radiusMedium : MaterialTheme.radiusLarge
-                    color: isCurrent ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                    color: isCurrent
+                           ? MaterialTheme.activeCardSurface
+                           : (cardHover.hovered ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                    border.color: isCurrent ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: 1
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on border.color { ColorAnimation { duration: 150 } }
 
                     // ==========================================
                     // BRIEF VIEW LAYOUT (matches BriefRecordingRow.tsx)
@@ -538,15 +593,20 @@ Item {
                             height: 44
                             radius: 22
                             color: card.isCurrent ? MaterialTheme.primary : MaterialTheme.secondaryContainer
+                            scale: briefPlayArea.pressed ? 0.93 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
+                            Behavior on color { ColorAnimation { duration: 140 } }
 
                             SonaIcon {
                                 anchors.centerIn: parent
                                 name: card.isItemPlaying ? "pause" : "play"
-                                size: 16
+                                filled: true
+                                size: 17
                                 color: card.isCurrent ? MaterialTheme.onPrimary : MaterialTheme.onSecondaryContainer
                             }
 
                             MouseArea {
+                                id: briefPlayArea
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: recorderBackend.togglePlayback(card.filePath)
@@ -570,7 +630,6 @@ Item {
                                     Layout.fillWidth: true
                                 }
 
-                                // Star icon right next to title (no "Starred" text)
                                 SonaIcon {
                                     visible: card.starred
                                     name: "star"
@@ -593,20 +652,20 @@ Item {
                                 spacing: 6
 
                                 Label {
-                                    text: card.formatLabel
+                                    text: card.formatLabel + " · " + card.modifiedText
                                     font.pixelSize: 12
                                     color: MaterialTheme.onSurfaceVariant
                                 }
 
                                 Label {
-                                    visible: card.clipTranscript.length > 0
+                                    visible: card.clipTranscript.length > 0 || card.isItemTranscribing
                                     text: "·"
                                     font.pixelSize: 12
                                     color: MaterialTheme.onSurfaceVariant
                                 }
 
                                 RowLayout {
-                                    visible: card.clipTranscript.length > 0
+                                    visible: card.clipTranscript.length > 0 || card.isItemTranscribing
                                     spacing: 4
                                     SonaIcon {
                                         name: "file-text"
@@ -614,7 +673,7 @@ Item {
                                         color: MaterialTheme.primary
                                     }
                                     Label {
-                                        text: qsTr("Transcript")
+                                        text: card.isItemTranscribing ? qsTr("Refining…") : qsTr("Transcript")
                                         font.pixelSize: 12
                                         font.weight: Font.Medium
                                         color: MaterialTheme.primary
@@ -639,7 +698,7 @@ Item {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.margins: 16
+                        anchors.margins: 18
                         spacing: 12
 
                         // Top Row: Play button + Title/Meta (or Inline Rename) + Star button
@@ -653,15 +712,20 @@ Item {
                                 height: 44
                                 radius: 22
                                 color: card.isCurrent ? MaterialTheme.primary : MaterialTheme.secondaryContainer
+                                scale: expPlayArea.pressed ? 0.93 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 100 } }
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
                                 SonaIcon {
                                     anchors.centerIn: parent
                                     name: card.isItemPlaying ? "pause" : "play"
+                                    filled: true
                                     size: 17
                                     color: card.isCurrent ? MaterialTheme.onPrimary : MaterialTheme.onSecondaryContainer
                                 }
 
                                 MouseArea {
+                                    id: expPlayArea
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: recorderBackend.togglePlayback(card.filePath)
@@ -672,21 +736,36 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 3
 
-                                // Inline Rename Editor
+                                // Material 3 Tonal Inline Rename Editor (zero stock Qt TextField chrome)
                                 RowLayout {
                                     visible: root.editingPath === card.filePath
                                     Layout.fillWidth: true
                                     spacing: 6
 
-                                    TextField {
-                                        id: inlineRenameField
+                                    Rectangle {
                                         Layout.fillWidth: true
-                                        text: card.title
-                                        font.pixelSize: 14
-                                        color: MaterialTheme.onSurface
-                                        onAccepted: {
-                                            recorderBackend.renameRecording(card.filePath, text)
-                                            root.editingPath = ""
+                                        height: 38
+                                        radius: 14
+                                        color: MaterialTheme.surface
+                                        border.color: MaterialTheme.primary
+                                        border.width: 1.5
+
+                                        TextField {
+                                            id: inlineRenameField
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 12
+                                            text: card.title
+                                            font.pixelSize: 14
+                                            color: MaterialTheme.onSurface
+                                            background: Item {}
+                                            topPadding: 0
+                                            bottomPadding: 0
+                                            verticalAlignment: Text.AlignVCenter
+                                            onAccepted: {
+                                                recorderBackend.renameRecording(card.filePath, text)
+                                                root.editingPath = ""
+                                            }
                                         }
                                     }
 
@@ -782,40 +861,44 @@ Item {
                             }
                         }
 
-                        // Interactive Seekable Waveform Bar
+                        // HiDPI Interactive Seekable Waveform Bar
                         Item {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 40
+                            Layout.preferredHeight: 42
 
                             Canvas {
                                 id: cardWave
                                 anchors.fill: parent
                                 antialiasing: true
+                                canvasSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
 
                                 property real ratio: card.progressRatio
                                 property var barPeaks: card.peaks
                                 property color playedColor: MaterialTheme.primary
                                 property color restColor: MaterialTheme.outlineVariant
+                                property real pixelRatio: root.dpr
 
                                 onRatioChanged: requestPaint()
                                 onBarPeaksChanged: requestPaint()
                                 onPlayedColorChanged: requestPaint()
                                 onRestColorChanged: requestPaint()
+                                onPixelRatioChanged: requestPaint()
                                 onWidthChanged: requestPaint()
                                 onVisibleChanged: if (visible) requestPaint()
 
                                 onPaint: {
                                     const ctx = getContext("2d")
                                     ctx.reset()
+                                    ctx.scale(pixelRatio, pixelRatio)
                                     ctx.clearRect(0, 0, width, height)
                                     const arr = barPeaks || []
                                     const n = arr.length
                                     if (n === 0) return
                                     const gap = 2.5
-                                    const bw = Math.max(2, (width - (n - 1) * gap) / n)
+                                    const bw = Math.max(2.2, (width - (n - 1) * gap) / n)
                                     const midY = height / 2
                                     for (let i = 0; i < n; i++) {
-                                        const h = Math.max(5, arr[i] * (height - 6))
+                                        const h = Math.max(5, arr[i] * (height - 4))
                                         const x = i * (bw + gap)
                                         const isPlayed = card.isCurrent && (i / n) <= ratio
                                         ctx.fillStyle = isPlayed ? playedColor : restColor
@@ -848,6 +931,8 @@ Item {
                                 radius: 16
                                 color: MaterialTheme.primaryContainer
                                 opacity: whisperTranscriber.busy && !card.isItemTranscribing ? 0.55 : 1.0
+                                scale: transBtnArea.pressed ? 0.96 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 100 } }
 
                                 RowLayout {
                                     id: transRow
@@ -862,7 +947,9 @@ Item {
                                         text: card.isItemTranscribing
                                               ? (whisperTranscriber.downloading
                                                  ? qsTr("Downloading model… ") + whisperTranscriber.downloadProgress + "%"
-                                                 : qsTr("Transcribing locally…"))
+                                                 : (card.clipTranscript.length > 0
+                                                    ? qsTr("Refining transcript…")
+                                                    : qsTr("Transcribing locally…")))
                                               : (card.clipTranscript.length > 0 ? qsTr("Re-transcribe") : qsTr("Transcribe"))
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
@@ -871,6 +958,7 @@ Item {
                                 }
 
                                 MouseArea {
+                                    id: transBtnArea
                                     anchors.fill: parent
                                     enabled: !whisperTranscriber.busy
                                     cursorShape: Qt.PointingHandCursor
@@ -909,8 +997,7 @@ Item {
                         Rectangle {
                             Layout.fillWidth: true
                             height: 1
-                            color: MaterialTheme.outlineVariant
-                            opacity: 0.7
+                            color: MaterialTheme.hairline
                         }
 
                         RowLayout {
@@ -976,6 +1063,7 @@ Item {
                                         root.confirmDeletePath = ""
                                         inlineRenameField.text = card.title
                                         root.editingPath = card.filePath
+                                        inlineRenameField.forceActiveFocus()
                                     }
                                 }
                             }
@@ -1072,12 +1160,14 @@ Item {
                             Layout.fillWidth: true
                             radius: 16
                             color: MaterialTheme.surface
-                            implicitHeight: transcriptCol.implicitHeight + 24
+                            border.color: MaterialTheme.cardBorder
+                            border.width: 1
+                            implicitHeight: transcriptCol.implicitHeight + 26
 
                             ColumnLayout {
                                 id: transcriptCol
                                 anchors.fill: parent
-                                anchors.margins: 12
+                                anchors.margins: 13
                                 spacing: 8
 
                                 RowLayout {
@@ -1091,10 +1181,12 @@ Item {
                                     }
 
                                     Label {
-                                        text: qsTr("Transcript · Whisper ") + card.clipModelId + qsTr(" (On-device)")
+                                        text: card.isItemTranscribing
+                                              ? qsTr("Final pass: refining transcript…")
+                                              : qsTr("Transcript · ") + MaterialTheme.modelDisplayName(card.clipModelId) + qsTr(" (On-device)")
                                         font.pixelSize: 11
                                         font.weight: Font.DemiBold
-                                        color: MaterialTheme.onSurfaceVariant
+                                        color: card.isItemTranscribing ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
                                         Layout.fillWidth: true
                                         elide: Text.ElideRight
                                     }
@@ -1103,7 +1195,9 @@ Item {
                                         height: 28
                                         width: copyRow.implicitWidth + 18
                                         radius: 14
-                                        color: MaterialTheme.surfaceContainerLow
+                                        color: copyArea.containsMouse ? MaterialTheme.surfaceContainer : MaterialTheme.surfaceContainerLow
+                                        border.color: MaterialTheme.cardBorder
+                                        border.width: 1
 
                                         RowLayout {
                                             id: copyRow
@@ -1123,7 +1217,9 @@ Item {
                                         }
 
                                         MouseArea {
+                                            id: copyArea
                                             anchors.fill: parent
+                                            hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 recorderBackend.copyToClipboard(card.clipTranscript)
@@ -1138,7 +1234,7 @@ Item {
                                     Layout.fillWidth: true
                                     wrapMode: Text.Wrap
                                     font.pixelSize: 13
-                                    lineHeight: 1.35
+                                    lineHeight: 1.4
                                     color: MaterialTheme.onSurface
                                     text: card.clipTranscript
                                 }
@@ -1177,6 +1273,7 @@ Item {
         readonly property bool dIsPlaying: dIsCurrent && recorderBackend.playing
         readonly property bool dIsTranscribing: whisperTranscriber.busy && whisperTranscriber.transcribingPath === root.detailPath
         readonly property string dTranscript: whisperTranscriber.transcriptRevision >= 0 ? whisperTranscriber.transcriptFor(root.detailPath) : ""
+        readonly property string dModelId: whisperTranscriber.transcriptRevision >= 0 ? whisperTranscriber.transcriptModelFor(root.detailPath) : ""
         readonly property real dProgressRatio: (dIsCurrent && dDuration > 0)
             ? Math.max(0, Math.min(1, recorderBackend.playbackPositionMs / dDuration))
             : 0
@@ -1197,7 +1294,11 @@ Item {
                     height: 44
                     width: backRow.implicitWidth + 28
                     radius: 22
-                    color: MaterialTheme.surfaceContainerLow
+                    color: backBtnArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow
+                    border.color: MaterialTheme.cardBorder
+                    border.width: 1
+                    scale: backBtnArea.pressed ? 0.96 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
 
                     RowLayout {
                         id: backRow
@@ -1213,7 +1314,9 @@ Item {
                     }
 
                     MouseArea {
+                        id: backBtnArea
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.detailPath = ""
@@ -1230,6 +1333,10 @@ Item {
                     height: 44
                     radius: 22
                     color: detailFlick.dStarred ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                    border.color: detailFlick.dStarred ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: 1
+                    scale: detStarArea.pressed ? 0.94 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
 
                     SonaIcon {
                         anchors.centerIn: parent
@@ -1240,6 +1347,7 @@ Item {
                     }
 
                     MouseArea {
+                        id: detStarArea
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: recordingModel.toggleStar(root.detailPath)
@@ -1252,12 +1360,14 @@ Item {
                 Layout.fillWidth: true
                 radius: MaterialTheme.radiusExtraLarge
                 color: MaterialTheme.surfaceContainerLow
-                implicitHeight: detailPlayerCol.implicitHeight + 40
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+                implicitHeight: detailPlayerCol.implicitHeight + 44
 
                 ColumnLayout {
                     id: detailPlayerCol
                     anchors.fill: parent
-                    anchors.margins: 20
+                    anchors.margins: 22
                     spacing: 16
 
                     RowLayout {
@@ -1269,15 +1379,19 @@ Item {
                             height: 52
                             radius: 26
                             color: detailFlick.dIsCurrent ? MaterialTheme.primary : MaterialTheme.primaryContainer
+                            scale: detPlayArea.pressed ? 0.93 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
 
                             SonaIcon {
                                 anchors.centerIn: parent
                                 name: detailFlick.dIsPlaying ? "pause" : "play"
+                                filled: true
                                 size: 22
                                 color: detailFlick.dIsCurrent ? MaterialTheme.onPrimary : MaterialTheme.onPrimaryContainer
                             }
 
                             MouseArea {
+                                id: detPlayArea
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: recorderBackend.togglePlayback(root.detailPath)
@@ -1294,6 +1408,7 @@ Item {
                                 text: detailFlick.dTitle
                                 font.pixelSize: root.compactLayout ? 20 : 22
                                 font.weight: Font.Bold
+                                font.letterSpacing: -0.3
                                 color: MaterialTheme.onSurface
                             }
 
@@ -1305,40 +1420,46 @@ Item {
                         }
                     }
 
-                    // Tall Full-Width Seekable Waveform
+                    // Tall HiDPI Full-Width Seekable Waveform
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 56
+                        Layout.preferredHeight: 60
                         radius: 16
                         color: MaterialTheme.surface
+                        border.color: MaterialTheme.cardBorder
+                        border.width: 1
 
                         Canvas {
                             id: detailWave
                             anchors.fill: parent
                             anchors.margins: 10
                             antialiasing: true
+                            canvasSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
 
                             property real ratio: detailFlick.dProgressRatio
                             property var barPeaks: detailFlick.dPeaks
                             property color playedColor: MaterialTheme.primary
                             property color restColor: MaterialTheme.outlineVariant
+                            property real pixelRatio: root.dpr
 
                             onRatioChanged: requestPaint()
                             onBarPeaksChanged: requestPaint()
                             onPlayedColorChanged: requestPaint()
                             onRestColorChanged: requestPaint()
+                            onPixelRatioChanged: requestPaint()
                             onWidthChanged: requestPaint()
                             onVisibleChanged: if (visible) requestPaint()
 
                             onPaint: {
                                 const ctx = getContext("2d")
                                 ctx.reset()
+                                ctx.scale(pixelRatio, pixelRatio)
                                 ctx.clearRect(0, 0, width, height)
                                 const arr = barPeaks || []
                                 const n = arr.length
                                 if (n === 0) return
                                 const gap = 3
-                                const bw = Math.max(2, (width - (n - 1) * gap) / n)
+                                const bw = Math.max(2.2, (width - (n - 1) * gap) / n)
                                 const midY = height / 2
                                 for (let i = 0; i < n; i++) {
                                     const h = Math.max(6, arr[i] * (height - 4))
@@ -1406,10 +1527,12 @@ Item {
                         spacing: 8
 
                         Rectangle {
-                            height: 36
-                            width: detTransRow.implicitWidth + 26
-                            radius: 18
+                            height: 38
+                            width: detTransRow.implicitWidth + 28
+                            radius: 19
                             color: MaterialTheme.primaryContainer
+                            scale: detTransArea.pressed ? 0.96 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
 
                             RowLayout {
                                 id: detTransRow
@@ -1420,7 +1543,9 @@ Item {
                                     text: detailFlick.dIsTranscribing
                                           ? (whisperTranscriber.downloading
                                              ? qsTr("Downloading… ") + whisperTranscriber.downloadProgress + "%"
-                                             : qsTr("Transcribing locally…"))
+                                             : (detailFlick.dTranscript.length > 0
+                                                ? qsTr("Refining transcript…")
+                                                : qsTr("Transcribing locally…")))
                                           : (detailFlick.dTranscript.length > 0 ? qsTr("Re-transcribe") : qsTr("Transcribe"))
                                     font.pixelSize: 12
                                     font.weight: Font.DemiBold
@@ -1429,6 +1554,7 @@ Item {
                             }
 
                             MouseArea {
+                                id: detTransArea
                                 anchors.fill: parent
                                 enabled: !whisperTranscriber.busy
                                 cursorShape: Qt.PointingHandCursor
@@ -1437,16 +1563,16 @@ Item {
                         }
 
                         Rectangle {
-                            height: 36
+                            height: 38
                             width: detModelLbl.implicitWidth + 24
-                            radius: 18
-                            color: MaterialTheme.surfaceContainer
+                            radius: 19
+                            color: detModelArea.containsMouse ? MaterialTheme.surfaceContainerHigh : MaterialTheme.surfaceContainer
 
                             Label {
                                 id: detModelLbl
                                 anchors.centerIn: parent
                                 text: whisperTranscriber.hasInstalledModel
-                                      ? qsTr("Model: Whisper ") + whisperTranscriber.activeModelId
+                                      ? qsTr("Model: ") + MaterialTheme.modelDisplayName(whisperTranscriber.activeModelId)
                                       : qsTr("Whisper models")
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
@@ -1454,7 +1580,9 @@ Item {
                             }
 
                             MouseArea {
+                                id: detModelArea
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 enabled: !whisperTranscriber.busy
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: root.requestWhisperSetup(root.detailPath, detailFlick.dTitle)
@@ -1462,10 +1590,12 @@ Item {
                         }
 
                         Rectangle {
-                            height: 36
+                            height: 38
                             width: detDelRow.implicitWidth + 22
-                            radius: 18
+                            radius: 19
                             color: MaterialTheme.recordContainer
+                            scale: detDelArea.pressed ? 0.96 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
 
                             RowLayout {
                                 id: detDelRow
@@ -1481,6 +1611,7 @@ Item {
                             }
 
                             MouseArea {
+                                id: detDelArea
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
@@ -1499,12 +1630,14 @@ Item {
                 Layout.fillWidth: true
                 radius: MaterialTheme.radiusExtraLarge
                 color: MaterialTheme.surfaceContainerLow
-                implicitHeight: metaCardCol.implicitHeight + 40
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+                implicitHeight: metaCardCol.implicitHeight + 44
 
                 ColumnLayout {
                     id: metaCardCol
                     anchors.fill: parent
-                    anchors.margins: 20
+                    anchors.margins: 22
                     spacing: 14
 
                     Label {
@@ -1560,12 +1693,14 @@ Item {
                 Layout.fillWidth: true
                 radius: MaterialTheme.radiusExtraLarge
                 color: MaterialTheme.surfaceContainerLow
-                implicitHeight: detTransCardCol.implicitHeight + 40
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+                implicitHeight: detTransCardCol.implicitHeight + 44
 
                 ColumnLayout {
                     id: detTransCardCol
                     anchors.fill: parent
-                    anchors.margins: 20
+                    anchors.margins: 22
                     spacing: 12
 
                     RowLayout {
@@ -1584,9 +1719,11 @@ Item {
                                 spacing: 5
                                 SonaIcon { name: "shield-check"; size: 13; color: MaterialTheme.primary }
                                 Label {
-                                    text: qsTr("Processed locally via whisper.cpp")
+                                    text: detailFlick.dIsTranscribing
+                                          ? qsTr("Final pass: refining transcript locally…")
+                                          : MaterialTheme.modelDisplayName(detailFlick.dModelId) + qsTr(" · On-device whisper.cpp")
                                     font.pixelSize: 12
-                                    color: MaterialTheme.onSurfaceVariant
+                                    color: detailFlick.dIsTranscribing ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
                                 }
                             }
                         }
@@ -1595,7 +1732,7 @@ Item {
                             height: 36
                             width: detCopyRow.implicitWidth + 24
                             radius: 18
-                            color: MaterialTheme.surfaceContainer
+                            color: detCopyArea.containsMouse ? MaterialTheme.surfaceContainerHigh : MaterialTheme.surfaceContainer
 
                             RowLayout {
                                 id: detCopyRow
@@ -1615,7 +1752,9 @@ Item {
                             }
 
                             MouseArea {
+                                id: detCopyArea
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     recorderBackend.copyToClipboard(detailFlick.dTranscript)
@@ -1630,6 +1769,8 @@ Item {
                         Layout.fillWidth: true
                         radius: 16
                         color: MaterialTheme.surface
+                        border.color: MaterialTheme.cardBorder
+                        border.width: 1
                         implicitHeight: detTransBody.implicitHeight + 28
 
                         Label {
@@ -1661,11 +1802,23 @@ Item {
         width: 268
         padding: 12
 
-        background: Rectangle {
-            radius: MaterialTheme.radiusLarge
-            color: MaterialTheme.surface
-            border.color: MaterialTheme.outlineVariant
-            border.width: 1
+        background: Item {
+            Rectangle {
+                anchors.fill: parent
+                anchors.topMargin: 6
+                anchors.leftMargin: -4
+                anchors.rightMargin: -4
+                anchors.bottomMargin: -8
+                radius: MaterialTheme.radiusLarge + 2
+                color: MaterialTheme.shadowSoft
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: MaterialTheme.radiusLarge
+                color: MaterialTheme.surfaceElevated
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+            }
         }
 
         contentItem: ColumnLayout {
@@ -1694,6 +1847,7 @@ Item {
                     height: 40
                     radius: 16
                     color: active ? MaterialTheme.primaryContainer : (sortArea.containsMouse ? MaterialTheme.surfaceContainer : "transparent")
+                    Behavior on color { ColorAnimation { duration: 120 } }
 
                     RowLayout {
                         anchors.fill: parent
@@ -1727,7 +1881,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 height: 1
-                color: MaterialTheme.outlineVariant
+                color: MaterialTheme.hairline
             }
 
             Label {
@@ -1748,6 +1902,8 @@ Item {
                     height: 54
                     radius: 16
                     color: root.briefView ? MaterialTheme.primary : MaterialTheme.surfaceContainerLow
+                    border.color: root.briefView ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: 1
 
                     ColumnLayout {
                         anchors.centerIn: parent
@@ -1782,6 +1938,8 @@ Item {
                     height: 54
                     radius: 16
                     color: !root.briefView ? MaterialTheme.primary : MaterialTheme.surfaceContainerLow
+                    border.color: !root.briefView ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: 1
 
                     ColumnLayout {
                         anchors.centerIn: parent
@@ -1826,13 +1984,26 @@ Item {
         y: root.compactLayout ? (root.height - height) : ((root.height - height) / 2)
         padding: 20
 
-        Overlay.modal: Rectangle { color: "#73000000" }
+        Overlay.modal: Rectangle { color: "#66000000" }
 
-        background: Rectangle {
-            radius: MaterialTheme.radiusExtraLarge
-            color: MaterialTheme.surface
-            border.color: MaterialTheme.outlineVariant
-            border.width: root.compactLayout ? 0 : 1
+        background: Item {
+            Rectangle {
+                visible: !root.compactLayout
+                anchors.fill: parent
+                anchors.topMargin: 8
+                anchors.leftMargin: -4
+                anchors.rightMargin: -4
+                anchors.bottomMargin: -10
+                radius: MaterialTheme.radiusExtraLarge + 2
+                color: MaterialTheme.shadowSoft
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: MaterialTheme.radiusExtraLarge
+                color: MaterialTheme.surfaceElevated
+                border.color: MaterialTheme.cardBorder
+                border.width: root.compactLayout ? 0 : 1
+            }
         }
 
         contentItem: ColumnLayout {
@@ -1946,7 +2117,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 height: 1
-                color: MaterialTheme.outlineVariant
+                color: MaterialTheme.hairline
                 Layout.topMargin: 4
             }
 

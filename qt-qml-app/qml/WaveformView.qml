@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 Rectangle {
     id: root
@@ -8,10 +9,13 @@ Rectangle {
     property color barColor: active ? MaterialTheme.record : MaterialTheme.primary
     property color baselineColor: MaterialTheme.outlineVariant
     property var samples: []
-    property int maxBars: 64
+    property int maxBars: 56
+    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     radius: 20
     color: MaterialTheme.surface
+    border.color: MaterialTheme.cardBorder
+    border.width: 1
 
     function pushSample(value) {
         const next = samples.slice(-(maxBars - 1))
@@ -29,70 +33,62 @@ Rectangle {
     onBaselineColorChanged: canvas.requestPaint()
     onActiveChanged: canvas.requestPaint()
     onPausedChanged: canvas.requestPaint()
+    onDprChanged: canvas.requestPaint()
     onVisibleChanged: if (visible) canvas.requestPaint()
 
     Canvas {
         id: canvas
         anchors.fill: parent
-        anchors.margins: 12
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        anchors.topMargin: 14
+        anchors.bottomMargin: 14
         antialiasing: true
+        smooth: true
+        canvasSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
 
         onPaint: {
+            if (width <= 0 || height <= 0) return
             const ctx = getContext("2d")
             ctx.reset()
-            ctx.clearRect(0, 0, width, height)
+            ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
+            ctx.scale(root.dpr, root.dpr)
 
             const midY = height / 2
 
-            // Subtle vertical acoustic ticks
+            // Clean minimalist center reference line (matches web LiveWaveformCanvas)
             ctx.strokeStyle = root.baselineColor
-            ctx.globalAlpha = 0.35
-            ctx.lineWidth = 1
-            for (let gx = 1; gx < 6; gx++) {
-                const xPos = Math.round((width / 6) * gx)
-                ctx.beginPath()
-                ctx.moveTo(xPos, 6)
-                ctx.lineTo(xPos, height - 6)
-                ctx.stroke()
-            }
-
-            // Center reference axis
-            ctx.globalAlpha = 0.75
+            ctx.globalAlpha = 0.7
+            ctx.lineWidth = 1.25
             ctx.beginPath()
             ctx.moveTo(0, midY)
             ctx.lineTo(width, midY)
             ctx.stroke()
             ctx.globalAlpha = 1.0
 
-            const gap = 4
-            const barWidth = Math.max(3, (width - (root.maxBars - 1) * gap) / root.maxBars)
             const count = root.samples.length
-
             if (count === 0) {
-                // Quiet resting waveform dots matching the web canvas idle state
-                ctx.fillStyle = root.baselineColor
-                ctx.globalAlpha = 0.85
-                for (let i = 0; i < root.maxBars; i++) {
-                    const x = i * (barWidth + gap)
-                    const h = 4 + 3 * Math.abs(Math.sin(i * 0.45))
-                    ctx.beginPath()
-                    ctx.roundedRect(x, midY - h / 2, barWidth, h, barWidth / 2, barWidth / 2)
-                    ctx.fill()
-                }
-                ctx.globalAlpha = 1.0
                 return
             }
+
+            const gap = 4.5
+            const barWidth = Math.max(3.0, Math.min(5.0, (width - (root.maxBars - 1) * gap) / root.maxBars))
+            const step = barWidth + gap
 
             ctx.fillStyle = root.barColor
             for (let i = 0; i < count; i++) {
                 const amp = root.samples[i]
-                const barH = Math.max(6, amp * (height - 16))
-                const x = width - (count - i) * (barWidth + gap)
+                const barH = Math.max(6, amp * (height - 14))
+                const x = width - (count - i) * step
+                if (x + barWidth < 0) continue
                 const y = midY - barH / 2
+                const fade = 0.45 + 0.55 * ((i + 1) / Math.max(1, count))
+                ctx.globalAlpha = root.paused ? 0.65 : fade
                 ctx.beginPath()
                 ctx.roundedRect(x, y, barWidth, barH, barWidth / 2, barWidth / 2)
                 ctx.fill()
             }
+            ctx.globalAlpha = 1.0
         }
     }
 }

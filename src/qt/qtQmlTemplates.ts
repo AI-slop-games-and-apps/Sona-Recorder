@@ -44,8 +44,96 @@ QtObject {
 
     readonly property var seedMap: (${seedsJson})
     readonly property var currentSeed: seedMap[seedId] || seedMap["teal"]
-    readonly property var scheme: darkMode ? currentSeed.dark : currentSeed.light
-    readonly property string seedName: followSystemTheme ? "System Palette" : currentSeed.label
+
+    // Check whether OS SystemPalette.accent is genuinely chromatic (avoids dull grey/black Qt fallbacks)
+    readonly property real systemAccentSat: {
+        const mx = Math.max(systemAccent.r, systemAccent.g, systemAccent.b)
+        const mn = Math.min(systemAccent.r, systemAccent.g, systemAccent.b)
+        const d = mx - mn
+        if (d < 0.001) return 0
+        const l = (mx + mn) * 0.5
+        return l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn)
+    }
+    readonly property bool useDynamicSystemAccent: followSystemTheme && systemAccentSat > 0.14
+
+    function clamp01(v) {
+        return Math.max(0.0, Math.min(1.0, v))
+    }
+
+    function hslColor(hDeg, s, l) {
+        const hue = (((hDeg % 360) + 360) % 360) / 360.0
+        return Qt.hsla(hue, clamp01(s), clamp01(l), 1.0)
+    }
+
+    function buildDynamicScheme(accent, isDark) {
+        const rn = accent.r
+        const gn = accent.g
+        const bn = accent.b
+        const mx = Math.max(rn, gn, bn)
+        const mn = Math.min(rn, gn, bn)
+        const d = mx - mn
+        let h = 190
+        let s = 0.45
+        if (d > 0.0001) {
+            const l = (mx + mn) * 0.5
+            s = l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn)
+            if (mx === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60
+            else if (mx === gn) h = ((bn - rn) / d + 2) * 60
+            else h = ((rn - gn) / d + 4) * 60
+        }
+        const accentSat = Math.max(0.28, Math.min(0.78, s < 0.12 ? 0.38 : s))
+        const neutralSat = Math.max(0.04, Math.min(0.14, accentSat * 0.16))
+
+        if (!isDark) {
+            return {
+                surface: hslColor(h, neutralSat, 0.975),
+                surfaceLow: hslColor(h, neutralSat, 0.945),
+                surfaceContainer: hslColor(h, neutralSat, 0.915),
+                surfaceHigh: hslColor(h, neutralSat, 0.885),
+                surfaceElevated: "#FFFFFF",
+                onSurface: hslColor(h, neutralSat * 1.4, 0.11),
+                onSurfaceVariant: hslColor(h, neutralSat * 1.1, 0.34),
+                outline: hslColor(h, neutralSat, 0.49),
+                outlineVariant: hslColor(h, neutralSat, 0.83),
+                primary: hslColor(h, accentSat, 0.33),
+                onPrimary: "#FFFFFF",
+                primaryContainer: hslColor(h, Math.max(0.30, Math.min(0.72, accentSat * 0.85)), 0.89),
+                onPrimaryContainer: hslColor(h, accentSat, 0.15),
+                secondaryContainer: hslColor(h, Math.max(0.12, Math.min(0.32, accentSat * 0.35)), 0.89),
+                onSecondaryContainer: hslColor(h, Math.max(0.14, Math.min(0.35, accentSat * 0.45)), 0.19),
+                record: "#C62828",
+                onRecord: "#FFFFFF",
+                recordContainer: "#FFDAD6",
+                onRecordContainer: "#410002"
+            }
+        }
+        return {
+            surface: hslColor(h, neutralSat * 1.3, 0.08),
+            surfaceLow: hslColor(h, neutralSat * 1.3, 0.11),
+            surfaceContainer: hslColor(h, neutralSat * 1.3, 0.145),
+            surfaceHigh: hslColor(h, neutralSat * 1.3, 0.185),
+            surfaceElevated: hslColor(h, neutralSat * 1.3, 0.125),
+            onSurface: hslColor(h, neutralSat, 0.91),
+            onSurfaceVariant: hslColor(h, neutralSat, 0.71),
+            outline: hslColor(h, neutralSat, 0.55),
+            outlineVariant: hslColor(h, neutralSat * 1.1, 0.24),
+            primary: hslColor(h, Math.max(0.38, Math.min(0.82, accentSat * 0.92)), 0.74),
+            onPrimary: hslColor(h, accentSat, 0.15),
+            primaryContainer: hslColor(h, Math.max(0.32, Math.min(0.68, accentSat * 0.82)), 0.27),
+            onPrimaryContainer: hslColor(h, Math.max(0.35, Math.min(0.75, accentSat * 0.85)), 0.91),
+            secondaryContainer: hslColor(h, Math.max(0.14, Math.min(0.30, accentSat * 0.35)), 0.22),
+            onSecondaryContainer: hslColor(h, Math.max(0.14, Math.min(0.32, accentSat * 0.38)), 0.88),
+            record: "#EF4444",
+            onRecord: "#FFFFFF",
+            recordContainer: "#5C1414",
+            onRecordContainer: "#FFDAD6"
+        }
+    }
+
+    readonly property var scheme: useDynamicSystemAccent
+        ? buildDynamicScheme(systemAccent, darkMode)
+        : (darkMode ? currentSeed.dark : currentSeed.light)
+    readonly property string seedName: useDynamicSystemAccent ? "System Palette" : currentSeed.label
 
     // Material 3 Tonal Surfaces
     readonly property color surface: scheme.surface
@@ -58,20 +146,11 @@ QtObject {
     readonly property color outline: scheme.outline
     readonly property color outlineVariant: scheme.outlineVariant
 
-    // Primary & Accent Roles (follows QPalette::Accent when followSystemTheme is enabled)
-    readonly property color primary: followSystemTheme
-        ? (darkMode ? Qt.lighter(systemAccent, 1.38) : Qt.darker(systemAccent, 1.08))
-        : scheme.primary
-    readonly property color onPrimary: followSystemTheme
-        ? (darkMode ? Qt.darker(systemAccent, 3.2) : "#FFFFFF")
-        : scheme.onPrimary
-    readonly property color primaryContainer: followSystemTheme
-        ? (darkMode ? Qt.darker(systemAccent, 1.95) : Qt.tint("#FFFFFF", Qt.rgba(systemAccent.r, systemAccent.g, systemAccent.b, 0.18)))
-        : scheme.primaryContainer
-    readonly property color onPrimaryContainer: followSystemTheme
-        ? (darkMode ? Qt.lighter(systemAccent, 1.85) : Qt.darker(systemAccent, 2.3))
-        : scheme.onPrimaryContainer
-
+    // Primary & Accent Roles
+    readonly property color primary: scheme.primary
+    readonly property color onPrimary: scheme.onPrimary
+    readonly property color primaryContainer: scheme.primaryContainer
+    readonly property color onPrimaryContainer: scheme.onPrimaryContainer
     readonly property color secondaryContainer: scheme.secondaryContainer
     readonly property color onSecondaryContainer: scheme.onSecondaryContainer
 
@@ -81,11 +160,25 @@ QtObject {
     readonly property color recordContainer: scheme.recordContainer
     readonly property color onRecordContainer: scheme.onRecordContainer
 
+    // Subtle Material 3 Tints, Hairlines & Shadows (matching web Tailwind opacity tokens)
+    readonly property color activeCardSurface: Qt.rgba(primaryContainer.r, primaryContainer.g, primaryContainer.b, darkMode ? 0.45 : 0.55)
+    readonly property color hoverCardSurface: Qt.rgba(surfaceContainer.r, surfaceContainer.g, surfaceContainer.b, darkMode ? 0.82 : 0.78)
+    readonly property color cardBorder: Qt.rgba(outlineVariant.r, outlineVariant.g, outlineVariant.b, darkMode ? 0.38 : 0.55)
+    readonly property color hairline: Qt.rgba(outlineVariant.r, outlineVariant.g, outlineVariant.b, darkMode ? 0.55 : 0.72)
+    readonly property color shadowSoft: darkMode ? Qt.rgba(0, 0, 0, 0.36) : Qt.rgba(0.06, 0.12, 0.15, 0.08)
+    readonly property color shadowAmbient: darkMode ? Qt.rgba(0, 0, 0, 0.22) : Qt.rgba(0.06, 0.12, 0.15, 0.04)
+
     // Material 3 Shape Scale
     readonly property int radiusSmall: 12
     readonly property int radiusMedium: 16
     readonly property int radiusLarge: 24
     readonly property int radiusExtraLarge: 28
+
+    function modelDisplayName(modelId) {
+        if (modelId === "base") return "Whisper Base"
+        if (modelId === "small") return "Whisper Small"
+        return "Whisper Tiny"
+    }
 
     function formatTimer(ms) {
         const clamped = Math.max(0, Math.floor(ms))
@@ -116,6 +209,7 @@ QtObject {
 `;
 
   const sonaIconQml = `import QtQuick
+import QtQuick.Window
 
 Item {
     id: root
@@ -123,6 +217,7 @@ Item {
     property color color: MaterialTheme.onSurface
     property int size: 20
     property bool filled: false
+    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     implicitWidth: size
     implicitHeight: size
@@ -133,6 +228,7 @@ Item {
     onColorChanged: canvas.requestPaint()
     onFilledChanged: canvas.requestPaint()
     onSizeChanged: canvas.requestPaint()
+    onDprChanged: canvas.requestPaint()
     onWidthChanged: if (width > 0 && height > 0) canvas.requestPaint()
     onHeightChanged: if (width > 0 && height > 0) canvas.requestPaint()
     onVisibleChanged: if (visible) canvas.requestPaint()
@@ -142,60 +238,62 @@ Item {
         id: canvas
         anchors.fill: parent
         antialiasing: true
+        smooth: true
+        canvasSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
 
         onPaint: {
             if (width <= 0 || height <= 0) return
             const ctx = getContext("2d")
             ctx.reset()
-            ctx.clearRect(0, 0, width, height)
-            const s = Math.min(width, height) / 24.0
+            ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
+            const s = (Math.min(width, height) * root.dpr) / 24.0
             ctx.scale(s, s)
             ctx.strokeStyle = root.color
             ctx.fillStyle = root.color
-            ctx.lineWidth = 2.0
+            ctx.lineWidth = 1.9
             ctx.lineCap = "round"
             ctx.lineJoin = "round"
 
             const n = root.name
             if (n === "mic") {
                 ctx.beginPath()
-                ctx.roundedRect(9, 2, 6, 11, 3, 3)
+                ctx.roundedRect(9, 2.2, 6, 11.2, 3, 3)
                 ctx.stroke()
                 ctx.beginPath()
-                ctx.arc(12, 10, 7, 0.12 * Math.PI, 0.88 * Math.PI, false)
+                ctx.arc(12, 10.2, 6.8, 0.1 * Math.PI, 0.9 * Math.PI, false)
                 ctx.stroke()
                 ctx.beginPath()
                 ctx.moveTo(12, 17)
-                ctx.lineTo(12, 22)
-                ctx.moveTo(8, 22)
-                ctx.lineTo(16, 22)
+                ctx.lineTo(12, 21.8)
+                ctx.moveTo(8.2, 21.8)
+                ctx.lineTo(15.8, 21.8)
                 ctx.stroke()
             } else if (n === "library") {
                 ctx.beginPath()
-                ctx.moveTo(3, 6)
-                ctx.lineTo(13, 6)
-                ctx.moveTo(3, 12)
+                ctx.moveTo(3.5, 6.5)
+                ctx.lineTo(13, 6.5)
+                ctx.moveTo(3.5, 12)
                 ctx.lineTo(13, 12)
-                ctx.moveTo(3, 18)
-                ctx.lineTo(9, 18)
+                ctx.moveTo(3.5, 17.5)
+                ctx.lineTo(9.5, 17.5)
                 ctx.moveTo(18, 16)
-                ctx.lineTo(18, 6)
-                ctx.lineTo(22, 5)
+                ctx.lineTo(18, 6.2)
+                ctx.lineTo(21.5, 5.2)
                 ctx.stroke()
                 ctx.beginPath()
-                ctx.arc(16, 17, 2.2, 0, Math.PI * 2)
+                ctx.arc(15.8, 16.8, 2.2, 0, Math.PI * 2)
                 ctx.stroke()
             } else if (n === "moon") {
                 ctx.beginPath()
-                ctx.arc(12.5, 12.5, 8, 0.35 * Math.PI, 1.72 * Math.PI, false)
-                ctx.quadraticCurveTo(11, 13, 15.8, 19.6)
+                ctx.arc(12.2, 12.2, 8.0, 0.34 * Math.PI, 1.72 * Math.PI, false)
+                ctx.quadraticCurveTo(10.6, 13.0, 15.6, 19.3)
                 ctx.stroke()
             } else if (n === "sun") {
                 ctx.beginPath()
                 ctx.arc(12, 12, 4, 0, Math.PI * 2)
                 ctx.stroke()
-                const rays = [[12,2,12,4.2],[12,19.8,12,22],[2,12,4.2,12],[19.8,12,22,12],
-                              [4.9,4.9,6.5,6.5],[17.5,17.5,19.1,19.1],[19.1,4.9,17.5,6.5],[6.5,17.5,4.9,19.1]]
+                const rays = [[12,2.2,12,4.3],[12,19.7,12,21.8],[2.2,12,4.3,12],[19.7,12,21.8,12],
+                              [5.0,5.0,6.6,6.6],[17.4,17.4,19.0,19.0],[19.0,5.0,17.4,6.6],[6.6,17.4,5.0,19.0]]
                 ctx.beginPath()
                 for (let i = 0; i < rays.length; i++) {
                     ctx.moveTo(rays[i][0], rays[i][1])
@@ -204,67 +302,70 @@ Item {
                 ctx.stroke()
             } else if (n === "settings") {
                 ctx.beginPath()
-                ctx.arc(12, 12, 3.2, 0, Math.PI * 2)
+                ctx.arc(12, 12, 3.1, 0, Math.PI * 2)
                 ctx.stroke()
                 ctx.beginPath()
-                ctx.arc(12, 12, 7.2, 0, Math.PI * 2)
+                ctx.arc(12, 12, 7.1, 0, Math.PI * 2)
                 ctx.stroke()
                 ctx.beginPath()
                 for (let i = 0; i < 8; i++) {
                     const a = (i * Math.PI) / 4
-                    ctx.moveTo(12 + Math.cos(a) * 7.2, 12 + Math.sin(a) * 7.2)
-                    ctx.lineTo(12 + Math.cos(a) * 9.8, 12 + Math.sin(a) * 9.8)
+                    ctx.moveTo(12 + Math.cos(a) * 7.1, 12 + Math.sin(a) * 7.1)
+                    ctx.lineTo(12 + Math.cos(a) * 9.6, 12 + Math.sin(a) * 9.6)
                 }
                 ctx.stroke()
             } else if (n === "search") {
                 ctx.beginPath()
-                ctx.arc(11, 11, 7, 0, Math.PI * 2)
+                ctx.arc(11, 11, 6.8, 0, Math.PI * 2)
                 ctx.stroke()
                 ctx.beginPath()
-                ctx.moveTo(16.3, 16.3)
-                ctx.lineTo(21, 21)
+                ctx.moveTo(16.1, 16.1)
+                ctx.lineTo(20.8, 20.8)
                 ctx.stroke()
             } else if (n === "grid") {
                 ctx.beginPath()
-                ctx.roundedRect(3, 3, 7.5, 7.5, 2, 2)
-                ctx.roundedRect(13.5, 3, 7.5, 7.5, 2, 2)
-                ctx.roundedRect(3, 13.5, 7.5, 7.5, 2, 2)
-                ctx.roundedRect(13.5, 13.5, 7.5, 7.5, 2, 2)
+                ctx.roundedRect(3.2, 3.2, 7.3, 7.3, 2, 2)
+                ctx.roundedRect(13.5, 3.2, 7.3, 7.3, 2, 2)
+                ctx.roundedRect(3.2, 13.5, 7.3, 7.3, 2, 2)
+                ctx.roundedRect(13.5, 13.5, 7.3, 7.3, 2, 2)
                 ctx.stroke()
             } else if (n === "play") {
+                // Optically centered Lucide play triangle
                 ctx.beginPath()
-                ctx.moveTo(7, 4.5)
-                ctx.lineTo(19.5, 12)
-                ctx.lineTo(7, 19.5)
+                ctx.moveTo(7.5, 4.8)
+                ctx.lineTo(19.2, 12)
+                ctx.lineTo(7.5, 19.2)
                 ctx.closePath()
-                ctx.fill()
+                ctx.stroke()
+                if (root.filled) ctx.fill()
             } else if (n === "pause") {
                 ctx.beginPath()
-                ctx.roundedRect(6, 4.5, 4.2, 15, 1.5, 1.5)
-                ctx.roundedRect(13.8, 4.5, 4.2, 15, 1.5, 1.5)
-                ctx.fill()
+                ctx.roundedRect(6.2, 4.8, 3.8, 14.4, 1.4, 1.4)
+                ctx.roundedRect(14.0, 4.8, 3.8, 14.4, 1.4, 1.4)
+                ctx.stroke()
+                if (root.filled) ctx.fill()
             } else if (n === "check") {
                 ctx.beginPath()
                 ctx.moveTo(4.5, 12.5)
                 ctx.lineTo(9.8, 17.8)
-                ctx.lineTo(19.8, 6.8)
+                ctx.lineTo(19.6, 6.8)
                 ctx.stroke()
             } else if (n === "trash") {
                 ctx.beginPath()
                 ctx.moveTo(4, 6.5)
                 ctx.lineTo(20, 6.5)
                 ctx.moveTo(9, 6.5)
-                ctx.lineTo(9, 4)
-                ctx.lineTo(15, 4)
+                ctx.lineTo(9, 4.2)
+                ctx.lineTo(15, 4.2)
                 ctx.lineTo(15, 6.5)
                 ctx.moveTo(6.5, 6.5)
-                ctx.lineTo(7.5, 20)
-                ctx.lineTo(16.5, 20)
+                ctx.lineTo(7.4, 19.8)
+                ctx.lineTo(16.6, 19.8)
                 ctx.lineTo(17.5, 6.5)
                 ctx.moveTo(10, 10.5)
-                ctx.lineTo(10, 16.5)
+                ctx.lineTo(10, 16.3)
                 ctx.moveTo(14, 10.5)
-                ctx.lineTo(14, 16.5)
+                ctx.lineTo(14, 16.3)
                 ctx.stroke()
             } else if (n === "flag") {
                 ctx.beginPath()
@@ -278,7 +379,7 @@ Item {
             } else if (n === "star") {
                 ctx.beginPath()
                 for (let i = 0; i < 10; i++) {
-                    const r = (i % 2 === 0) ? 9.2 : 4.2
+                    const r = (i % 2 === 0) ? 9.0 : 4.2
                     const a = -Math.PI / 2 + (i * Math.PI) / 5
                     const px = 12 + Math.cos(a) * r
                     const py = 12.2 + Math.sin(a) * r
@@ -292,9 +393,9 @@ Item {
                 ctx.beginPath()
                 ctx.moveTo(16.5, 3.5)
                 ctx.lineTo(20.5, 7.5)
-                ctx.lineTo(8, 20)
-                ctx.lineTo(3.5, 20.5)
-                ctx.lineTo(4, 16)
+                ctx.lineTo(8.2, 19.8)
+                ctx.lineTo(3.8, 20.2)
+                ctx.lineTo(4.2, 15.8)
                 ctx.closePath()
                 ctx.stroke()
             } else if (n === "file-text") {
@@ -412,6 +513,7 @@ Item {
 `;
 
   const waveformQml = `import QtQuick
+import QtQuick.Window
 
 Rectangle {
     id: root
@@ -421,10 +523,13 @@ Rectangle {
     property color barColor: active ? MaterialTheme.record : MaterialTheme.primary
     property color baselineColor: MaterialTheme.outlineVariant
     property var samples: []
-    property int maxBars: 64
+    property int maxBars: 56
+    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     radius: 20
     color: MaterialTheme.surface
+    border.color: MaterialTheme.cardBorder
+    border.width: 1
 
     function pushSample(value) {
         const next = samples.slice(-(maxBars - 1))
@@ -442,70 +547,62 @@ Rectangle {
     onBaselineColorChanged: canvas.requestPaint()
     onActiveChanged: canvas.requestPaint()
     onPausedChanged: canvas.requestPaint()
+    onDprChanged: canvas.requestPaint()
     onVisibleChanged: if (visible) canvas.requestPaint()
 
     Canvas {
         id: canvas
         anchors.fill: parent
-        anchors.margins: 12
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        anchors.topMargin: 14
+        anchors.bottomMargin: 14
         antialiasing: true
+        smooth: true
+        canvasSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
 
         onPaint: {
+            if (width <= 0 || height <= 0) return
             const ctx = getContext("2d")
             ctx.reset()
-            ctx.clearRect(0, 0, width, height)
+            ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
+            ctx.scale(root.dpr, root.dpr)
 
             const midY = height / 2
 
-            // Subtle vertical acoustic ticks
+            // Clean minimalist center reference line (matches web LiveWaveformCanvas)
             ctx.strokeStyle = root.baselineColor
-            ctx.globalAlpha = 0.35
-            ctx.lineWidth = 1
-            for (let gx = 1; gx < 6; gx++) {
-                const xPos = Math.round((width / 6) * gx)
-                ctx.beginPath()
-                ctx.moveTo(xPos, 6)
-                ctx.lineTo(xPos, height - 6)
-                ctx.stroke()
-            }
-
-            // Center reference axis
-            ctx.globalAlpha = 0.75
+            ctx.globalAlpha = 0.7
+            ctx.lineWidth = 1.25
             ctx.beginPath()
             ctx.moveTo(0, midY)
             ctx.lineTo(width, midY)
             ctx.stroke()
             ctx.globalAlpha = 1.0
 
-            const gap = 4
-            const barWidth = Math.max(3, (width - (root.maxBars - 1) * gap) / root.maxBars)
             const count = root.samples.length
-
             if (count === 0) {
-                // Quiet resting waveform dots matching the web canvas idle state
-                ctx.fillStyle = root.baselineColor
-                ctx.globalAlpha = 0.85
-                for (let i = 0; i < root.maxBars; i++) {
-                    const x = i * (barWidth + gap)
-                    const h = 4 + 3 * Math.abs(Math.sin(i * 0.45))
-                    ctx.beginPath()
-                    ctx.roundedRect(x, midY - h / 2, barWidth, h, barWidth / 2, barWidth / 2)
-                    ctx.fill()
-                }
-                ctx.globalAlpha = 1.0
                 return
             }
+
+            const gap = 4.5
+            const barWidth = Math.max(3.0, Math.min(5.0, (width - (root.maxBars - 1) * gap) / root.maxBars))
+            const step = barWidth + gap
 
             ctx.fillStyle = root.barColor
             for (let i = 0; i < count; i++) {
                 const amp = root.samples[i]
-                const barH = Math.max(6, amp * (height - 16))
-                const x = width - (count - i) * (barWidth + gap)
+                const barH = Math.max(6, amp * (height - 14))
+                const x = width - (count - i) * step
+                if (x + barWidth < 0) continue
                 const y = midY - barH / 2
+                const fade = 0.45 + 0.55 * ((i + 1) / Math.max(1, count))
+                ctx.globalAlpha = root.paused ? 0.65 : fade
                 ctx.beginPath()
                 ctx.roundedRect(x, y, barWidth, barH, barWidth / 2, barWidth / 2)
                 ctx.fill()
             }
+            ctx.globalAlpha = 1.0
         }
     }
 }
@@ -515,24 +612,28 @@ Rectangle {
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Window
 
 ApplicationWindow {
     id: window
-    width: 1120
-    height: 740
+    width: 1180
+    height: 780
     minimumWidth: 360
     minimumHeight: 620
     visible: true
     title: qsTr("Sona Recorder")
 
     readonly property bool compactLayout: recorderBackend.isAndroid || width < 760
-    readonly property bool wideDesktop: !compactLayout && width >= 920
+    readonly property bool wideDesktop: !compactLayout && width >= 940
+    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
     property int currentTab: 0 // 0 = Recorder, 1 = Library
+    property string recentConfirmDeletePath: ""
 
     Material.theme: MaterialTheme.darkMode ? Material.Dark : Material.Light
     Material.primary: MaterialTheme.primary
     Material.accent: MaterialTheme.primary
     color: MaterialTheme.surface
+    Behavior on color { ColorAnimation { duration: 160 } }
 
     Component.onCompleted: {
         MaterialTheme.seedId = recorderBackend.themeSeedId
@@ -559,20 +660,21 @@ ApplicationWindow {
 
     // Material 3 Sticky Header (matches web TopBar.tsx)
     header: Rectangle {
-        implicitHeight: window.compactLayout ? 56 : 64
+        implicitHeight: window.compactLayout ? 58 : 64
         color: MaterialTheme.surface
+        Behavior on color { ColorAnimation { duration: 160 } }
 
         Rectangle {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 1
-            color: MaterialTheme.outlineVariant
+            color: MaterialTheme.hairline
         }
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: window.compactLayout ? 16 : 28
-            anchors.rightMargin: window.compactLayout ? 12 : 24
+            anchors.leftMargin: window.compactLayout ? 18 : 32
+            anchors.rightMargin: window.compactLayout ? 12 : 28
             spacing: 16
 
             // Wordmark
@@ -586,8 +688,9 @@ ApplicationWindow {
                     id: wordmarkLabel
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Sona Recorder")
-                    font.pixelSize: 19
+                    font.pixelSize: window.compactLayout ? 18 : 19
                     font.weight: Font.Bold
+                    font.letterSpacing: -0.4
                     color: MaterialTheme.onSurface
                 }
             }
@@ -597,7 +700,7 @@ ApplicationWindow {
             // Clean Desktop Navigation Tabs (hidden on compact / Android)
             RowLayout {
                 visible: !window.compactLayout
-                spacing: 28
+                spacing: 30
                 Layout.fillHeight: true
 
                 Repeater {
@@ -611,10 +714,12 @@ ApplicationWindow {
                         required property var modelData
                         readonly property bool active: window.currentTab === modelData.index
                         Layout.fillHeight: true
-                        implicitWidth: navText.implicitWidth + 8
+                        implicitWidth: navText.implicitWidth + 10
 
                         MouseArea {
+                            id: navMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: window.currentTab = desktopNavItem.modelData.index
                         }
@@ -625,7 +730,10 @@ ApplicationWindow {
                             text: desktopNavItem.modelData.label
                             font.pixelSize: 14
                             font.weight: desktopNavItem.active ? Font.DemiBold : Font.Medium
-                            color: desktopNavItem.active ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
+                            color: desktopNavItem.active
+                                   ? MaterialTheme.primary
+                                   : (navMouse.containsMouse ? MaterialTheme.onSurface : MaterialTheme.onSurfaceVariant)
+                            Behavior on color { ColorAnimation { duration: 120 } }
                         }
 
                         Rectangle {
@@ -654,13 +762,16 @@ ApplicationWindow {
                     width: 42
                     height: 42
                     radius: 21
-                    color: themeBtnArea.containsMouse ? MaterialTheme.surfaceContainer : "transparent"
+                    color: themeBtnArea.pressed
+                           ? MaterialTheme.surfaceContainerHigh
+                           : (themeBtnArea.containsMouse ? MaterialTheme.surfaceContainer : "transparent")
+                    Behavior on color { ColorAnimation { duration: 120 } }
 
                     SonaIcon {
                         anchors.centerIn: parent
                         name: MaterialTheme.darkMode ? "sun" : "moon"
                         size: 20
-                        color: MaterialTheme.onSurfaceVariant
+                        color: themeBtnArea.containsMouse ? MaterialTheme.onSurface : MaterialTheme.onSurfaceVariant
                     }
 
                     MouseArea {
@@ -679,13 +790,16 @@ ApplicationWindow {
                     width: 42
                     height: 42
                     radius: 21
-                    color: settingsBtnArea.containsMouse ? MaterialTheme.surfaceContainer : "transparent"
+                    color: settingsBtnArea.pressed
+                           ? MaterialTheme.surfaceContainerHigh
+                           : (settingsBtnArea.containsMouse ? MaterialTheme.surfaceContainer : "transparent")
+                    Behavior on color { ColorAnimation { duration: 120 } }
 
                     SonaIcon {
                         anchors.centerIn: parent
                         name: "settings"
                         size: 20
-                        color: MaterialTheme.onSurfaceVariant
+                        color: settingsBtnArea.containsMouse ? MaterialTheme.onSurface : MaterialTheme.onSurfaceVariant
                     }
 
                     MouseArea {
@@ -717,555 +831,795 @@ ApplicationWindow {
                 id: recorderPageContainer
                 width: Math.min(parent.width, 1140)
                 anchors.horizontalCenter: parent.horizontalCenter
-                implicitHeight: recorderGrid.implicitHeight + (window.compactLayout ? 32 : 48)
+                implicitHeight: recorderGrid.implicitHeight + (window.compactLayout ? 36 : 56)
 
                 GridLayout {
                     id: recorderGrid
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.leftMargin: window.compactLayout ? 16 : 28
-                    anchors.rightMargin: window.compactLayout ? 16 : 28
-                    anchors.topMargin: window.compactLayout ? 20 : 28
+                    anchors.leftMargin: window.compactLayout ? 16 : 32
+                    anchors.rightMargin: window.compactLayout ? 16 : 32
+                    anchors.topMargin: window.compactLayout ? 18 : 30
                     columns: window.wideDesktop ? 12 : 1
                     columnSpacing: 28
                     rowSpacing: 24
 
                     // Left Dominant Focal Anchor: Material 3 Recording Deck
-                    Rectangle {
+                    Item {
                         Layout.fillWidth: true
                         Layout.columnSpan: window.wideDesktop ? 7 : 1
                         Layout.alignment: Qt.AlignTop
-                        implicitHeight: deckCol.implicitHeight + (window.compactLayout ? 52 : 68)
-                        radius: MaterialTheme.radiusExtraLarge
-                        color: MaterialTheme.surfaceContainerLow
+                        implicitHeight: deckCard.implicitHeight
 
-                        ColumnLayout {
-                            id: deckCol
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.leftMargin: window.compactLayout ? 20 : 32
-                            anchors.rightMargin: window.compactLayout ? 20 : 32
-                            anchors.topMargin: window.compactLayout ? 30 : 38
-                            spacing: 18
+                        // Subtle ambient elevation shadow
+                        Rectangle {
+                            anchors.fill: deckCard
+                            anchors.topMargin: 3
+                            anchors.leftMargin: 1
+                            anchors.rightMargin: 1
+                            anchors.bottomMargin: -3
+                            radius: MaterialTheme.radiusExtraLarge
+                            color: MaterialTheme.shadowAmbient
+                        }
 
-                            // Top Quiet Status & Format Metadata
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
+                        Rectangle {
+                            id: deckCard
+                            width: parent.width
+                            implicitHeight: deckCol.implicitHeight + (window.compactLayout ? 48 : 64)
+                            radius: MaterialTheme.radiusExtraLarge
+                            color: MaterialTheme.surfaceContainerLow
+                            border.color: MaterialTheme.cardBorder
+                            border.width: 1
+                            Behavior on color { ColorAnimation { duration: 160 } }
 
-                                Label {
-                                    text: recorderBackend.recording
-                                          ? qsTr("Recording live")
-                                          : (recorderBackend.paused ? qsTr("Paused") : qsTr("Ready to record"))
-                                    font.pixelSize: 13
-                                    font.weight: Font.DemiBold
-                                    color: recorderBackend.recording
-                                           ? MaterialTheme.record
-                                           : (recorderBackend.paused ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant)
-                                }
-
-                                Item { Layout.fillWidth: true }
-
-                                Label {
-                                    text: {
-                                        const rateStr = recorderBackend.sampleRate === 44100
-                                            ? "44.1"
-                                            : String(Math.round(recorderBackend.sampleRate / 1000))
-                                        const tail = recorderBackend.recording
-                                            ? (recorderBackend.currentDb + " dB")
-                                            : recorderBackend.activeInputDeviceLabel
-                                        return recorderBackend.formatId.toUpperCase() + " · " + rateStr + " kHz · Mono · " + tail
-                                    }
-                                    font.pixelSize: 12
-                                    color: MaterialTheme.onSurfaceVariant
-                                    elide: Text.ElideRight
-                                    Layout.maximumWidth: window.compactLayout ? 210 : 360
-                                }
-                            }
-
-                            // Large Centered Monospace Timer + Destination
                             ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.topMargin: 6
-                                Layout.bottomMargin: 6
-                                spacing: 6
+                                id: deckCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.leftMargin: window.compactLayout ? 20 : 32
+                                anchors.rightMargin: window.compactLayout ? 20 : 32
+                                anchors.topMargin: window.compactLayout ? 24 : 34
+                                spacing: 18
 
-                                Label {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: MaterialTheme.formatTimer(recorderBackend.elapsedMs)
-                                    font.family: "monospace"
-                                    font.pixelSize: window.compactLayout ? 50 : 62
-                                    font.weight: Font.Medium
-                                    color: MaterialTheme.onSurface
-                                }
-
-                                Label {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: {
-                                        let base = qsTr("Destination: ") + recorderBackend.storageShortPath
-                                        const mCount = recorderBackend.currentMarkers.length
-                                        if (mCount > 0) {
-                                            base += " · " + mCount + (mCount === 1 ? " marker" : " markers")
-                                        }
-                                        return base
-                                    }
-                                    font.pixelSize: 12
-                                    color: MaterialTheme.onSurfaceVariant
-                                }
-                            }
-
-                            // Live Waveform Canvas Surface
-                            WaveformView {
-                                id: waveform
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: window.compactLayout ? 144 : 168
-                                active: recorderBackend.recording
-                                paused: recorderBackend.paused
-                                barColor: recorderBackend.recording ? MaterialTheme.record : MaterialTheme.primary
-                                baselineColor: MaterialTheme.outlineVariant
-                            }
-
-                            Connections {
-                                target: recorderBackend
-                                function onWaveformSampleReady(amplitude) {
-                                    waveform.pushSample(amplitude)
-                                }
-                                function onStateChanged() {
-                                    if (!recorderBackend.recording && !recorderBackend.paused)
-                                        waveform.clear()
-                                }
-                            }
-
-                            // Live Marker Chips while Recording
-                            Flow {
-                                visible: recorderBackend.currentMarkers.length > 0
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                Repeater {
-                                    model: recorderBackend.currentMarkers
-                                    delegate: RowLayout {
-                                        required property var modelData
-                                        spacing: 5
-                                        SonaIcon {
-                                            name: "flag"
-                                            size: 13
-                                            color: MaterialTheme.primary
-                                        }
-                                        Label {
-                                            text: MaterialTheme.formatShortDuration(modelData.timeMs) + " " + modelData.label
-                                            font.pixelSize: 12
-                                            color: MaterialTheme.onSurfaceVariant
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Error / Permission Notice Banner
-                            Rectangle {
-                                visible: recorderBackend.errorMessage.length > 0
-                                Layout.fillWidth: true
-                                radius: 16
-                                color: MaterialTheme.recordContainer
-                                implicitHeight: errLabel.implicitHeight + 18
-
-                                Label {
-                                    id: errLabel
-                                    anchors.fill: parent
-                                    anchors.margins: 10
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: 12
-                                    color: MaterialTheme.onRecordContainer
-                                    text: recorderBackend.errorMessage
-                                }
-                            }
-
-                            // Opt-in Live Transcript Toggle
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.topMargin: 2
-                                radius: 18
-                                color: MaterialTheme.surface
-                                implicitHeight: liveToggleRow.implicitHeight + 18
-
+                                // Top Quiet Status & Format Metadata
                                 RowLayout {
-                                    id: liveToggleRow
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 14
-                                    anchors.rightMargin: 14
-                                    anchors.topMargin: 9
-                                    anchors.bottomMargin: 9
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    // Pulsing live dot when recording
+                                    Rectangle {
+                                        visible: recorderBackend.recording
+                                        width: 8
+                                        height: 8
+                                        radius: 4
+                                        color: MaterialTheme.record
+
+                                        SequentialAnimation on opacity {
+                                            running: recorderBackend.recording
+                                            loops: Animation.Infinite
+                                            NumberAnimation { from: 1.0; to: 0.25; duration: 650; easing.type: Easing.InOutSine }
+                                            NumberAnimation { from: 0.25; to: 1.0; duration: 650; easing.type: Easing.InOutSine }
+                                        }
+                                    }
+
+                                    Label {
+                                        text: recorderBackend.recording
+                                              ? qsTr("Recording live")
+                                              : (recorderBackend.paused ? qsTr("Paused") : qsTr("Ready to record"))
+                                        font.pixelSize: 13
+                                        font.weight: Font.DemiBold
+                                        color: recorderBackend.recording
+                                               ? MaterialTheme.record
+                                               : (recorderBackend.paused ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant)
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    Label {
+                                        text: {
+                                            const rateStr = recorderBackend.sampleRate === 44100
+                                                ? "44.1"
+                                                : String(Math.round(recorderBackend.sampleRate / 1000))
+                                            const tail = recorderBackend.recording
+                                                ? (recorderBackend.currentDb + " dB")
+                                                : recorderBackend.activeInputDeviceLabel
+                                            return recorderBackend.formatId.toUpperCase() + " · " + rateStr + " kHz · Mono · " + tail
+                                        }
+                                        font.pixelSize: 12
+                                        color: MaterialTheme.onSurfaceVariant
+                                        elide: Text.ElideRight
+                                        Layout.maximumWidth: window.compactLayout ? 205 : 360
+                                    }
+                                }
+
+                                // Large Centered Monospace Timer + Destination
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 8
+                                    Layout.bottomMargin: 6
+                                    spacing: 6
+
+                                    Label {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: MaterialTheme.formatTimer(recorderBackend.elapsedMs)
+                                        font.family: "monospace"
+                                        font.pixelSize: window.compactLayout ? 52 : 64
+                                        font.weight: Font.Bold
+                                        font.letterSpacing: -1.5
+                                        color: MaterialTheme.onSurface
+                                    }
+
+                                    Label {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: {
+                                            let base = qsTr("Destination: ") + recorderBackend.storageShortPath
+                                            const mCount = recorderBackend.currentMarkers.length
+                                            if (mCount > 0) {
+                                                base += " · " + mCount + (mCount === 1 ? " marker" : " markers")
+                                            }
+                                            return base
+                                        }
+                                        font.pixelSize: 12
+                                        color: MaterialTheme.onSurfaceVariant
+                                    }
+                                }
+
+                                // Live Waveform Canvas Surface
+                                WaveformView {
+                                    id: waveform
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: window.compactLayout ? 144 : 168
+                                    active: recorderBackend.recording
+                                    paused: recorderBackend.paused
+                                    barColor: recorderBackend.recording ? MaterialTheme.record : MaterialTheme.primary
+                                    baselineColor: MaterialTheme.outlineVariant
+                                }
+
+                                Connections {
+                                    target: recorderBackend
+                                    function onWaveformSampleReady(amplitude) {
+                                        waveform.pushSample(amplitude)
+                                    }
+                                    function onStateChanged() {
+                                        if (!recorderBackend.recording && !recorderBackend.paused)
+                                            waveform.clear()
+                                    }
+                                }
+
+                                // Live Marker Chips while Recording
+                                Flow {
+                                    visible: recorderBackend.currentMarkers.length > 0
+                                    Layout.fillWidth: true
                                     spacing: 12
 
-                                    Rectangle {
-                                        width: 34
-                                        height: 34
-                                        radius: 17
-                                        color: whisperTranscriber.liveEnabled
-                                               ? MaterialTheme.primaryContainer
-                                               : MaterialTheme.surfaceContainer
-
-                                        SonaIcon {
-                                            anchors.centerIn: parent
-                                            name: "captions"
-                                            size: 16
-                                            color: whisperTranscriber.liveEnabled
-                                                   ? MaterialTheme.onPrimaryContainer
-                                                   : MaterialTheme.onSurfaceVariant
+                                    Repeater {
+                                        model: recorderBackend.currentMarkers
+                                        delegate: RowLayout {
+                                            required property var modelData
+                                            spacing: 5
+                                            SonaIcon {
+                                                name: "flag"
+                                                size: 13
+                                                color: MaterialTheme.primary
+                                            }
+                                            Label {
+                                                text: MaterialTheme.formatShortDuration(modelData.timeMs) + " " + modelData.label
+                                                font.pixelSize: 12
+                                                color: MaterialTheme.onSurfaceVariant
+                                            }
                                         }
                                     }
+                                }
 
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 2
-                                        Label {
-                                            text: qsTr("Live transcript")
-                                            font.pixelSize: 14
-                                            font.weight: Font.DemiBold
-                                            color: MaterialTheme.onSurface
-                                        }
-                                        Label {
-                                            text: whisperTranscriber.liveEnabled
-                                                  ? (qsTr("Whisper (%1) · On-device · Refines on save").arg(whisperTranscriber.activeModelId))
-                                                  : qsTr("Opt-in · 100% local speech-to-text while recording")
-                                            font.pixelSize: 11
-                                            color: MaterialTheme.onSurfaceVariant
-                                            elide: Text.ElideRight
-                                            Layout.fillWidth: true
-                                        }
+                                // Error / Permission Notice Banner
+                                Rectangle {
+                                    visible: recorderBackend.errorMessage.length > 0
+                                    Layout.fillWidth: true
+                                    radius: 16
+                                    color: MaterialTheme.recordContainer
+                                    implicitHeight: errLabel.implicitHeight + 20
+
+                                    Label {
+                                        id: errLabel
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        wrapMode: Text.Wrap
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        color: MaterialTheme.onRecordContainer
+                                        text: recorderBackend.errorMessage
                                     }
+                                }
 
-                                    // Material 3 Switch Pill
-                                    Rectangle {
-                                        width: 48
-                                        height: 28
-                                        radius: 14
-                                        color: whisperTranscriber.liveEnabled ? MaterialTheme.primary : MaterialTheme.surfaceContainerHigh
-                                        border.color: whisperTranscriber.liveEnabled ? MaterialTheme.primary : MaterialTheme.outline
-                                        border.width: whisperTranscriber.liveEnabled ? 0 : 1
+                                // Opt-in Live Transcript Toggle Card
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 2
+                                    radius: 18
+                                    color: MaterialTheme.surface
+                                    border.color: MaterialTheme.cardBorder
+                                    border.width: 1
+                                    implicitHeight: liveToggleRow.implicitHeight + 20
+
+                                    RowLayout {
+                                        id: liveToggleRow
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 14
+                                        anchors.rightMargin: 14
+                                        anchors.topMargin: 10
+                                        anchors.bottomMargin: 10
+                                        spacing: 12
 
                                         Rectangle {
-                                            width: 20
-                                            height: 20
-                                            radius: 10
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            x: whisperTranscriber.liveEnabled ? (parent.width - width - 4) : 4
-                                            color: whisperTranscriber.liveEnabled ? MaterialTheme.onPrimary : MaterialTheme.outline
-                                            Behavior on x { NumberAnimation { duration: 140 } }
+                                            width: 34
+                                            height: 34
+                                            radius: 17
+                                            color: whisperTranscriber.liveEnabled
+                                                   ? MaterialTheme.primaryContainer
+                                                   : MaterialTheme.surfaceContainer
+                                            Behavior on color { ColorAnimation { duration: 140 } }
+
+                                            SonaIcon {
+                                                anchors.centerIn: parent
+                                                name: "captions"
+                                                size: 16
+                                                color: whisperTranscriber.liveEnabled
+                                                       ? MaterialTheme.onPrimaryContainer
+                                                       : MaterialTheme.onSurfaceVariant
+                                            }
                                         }
 
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (whisperTranscriber.liveEnabled) {
-                                                    whisperTranscriber.liveEnabled = false
-                                                } else if (whisperTranscriber.hasInstalledModel) {
-                                                    whisperTranscriber.liveEnabled = true
-                                                } else {
-                                                    whisperModal.openForLiveMode()
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            Label {
+                                                text: qsTr("Live transcript")
+                                                font.pixelSize: 14
+                                                font.weight: Font.DemiBold
+                                                color: MaterialTheme.onSurface
+                                            }
+                                            Label {
+                                                text: whisperTranscriber.liveEnabled
+                                                      ? (MaterialTheme.modelDisplayName(whisperTranscriber.activeModelId) + qsTr(" · On-device · Refines on save"))
+                                                      : qsTr("Opt-in · 100% local speech-to-text while recording")
+                                                font.pixelSize: 11
+                                                color: MaterialTheme.onSurfaceVariant
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+                                        }
+
+                                        // Material 3 Switch Pill
+                                        Rectangle {
+                                            width: 48
+                                            height: 28
+                                            radius: 14
+                                            color: whisperTranscriber.liveEnabled ? MaterialTheme.primary : MaterialTheme.surfaceContainerHigh
+                                            border.color: whisperTranscriber.liveEnabled ? MaterialTheme.primary : MaterialTheme.outline
+                                            border.width: whisperTranscriber.liveEnabled ? 0 : 1
+                                            Behavior on color { ColorAnimation { duration: 140 } }
+
+                                            Rectangle {
+                                                width: 20
+                                                height: 20
+                                                radius: 10
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                x: whisperTranscriber.liveEnabled ? (parent.width - width - 4) : 4
+                                                color: whisperTranscriber.liveEnabled ? MaterialTheme.onPrimary : MaterialTheme.outline
+                                                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                                            }
+
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (whisperTranscriber.liveEnabled) {
+                                                        whisperTranscriber.liveEnabled = false
+                                                    } else if (whisperTranscriber.hasInstalledModel) {
+                                                        whisperTranscriber.liveEnabled = true
+                                                    } else {
+                                                        whisperModal.openForLiveMode()
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            // Ergonomic Material 3 Thumb-Zone Controls Dock
-                            Item {
-                                Layout.fillWidth: true
-                                Layout.topMargin: 6
-                                implicitHeight: (recorderBackend.recording || recorderBackend.paused)
-                                                ? activeControlsFlow.implicitHeight
-                                                : 64
+                                // Ergonomic Material 3 Thumb-Zone Controls Dock (Matches Web Desktop & Mobile Exactly)
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 6
+                                    implicitHeight: (!recorderBackend.recording && !recorderBackend.paused)
+                                                    ? 64
+                                                    : (window.compactLayout ? mobileActiveControls.implicitHeight : desktopActiveControls.implicitHeight)
 
-                                // Idle CTA: Wide Pill Start Recording Button
-                                Rectangle {
-                                    visible: !recorderBackend.recording && !recorderBackend.paused
-                                    anchors.centerIn: parent
-                                    width: Math.max(216, startRecRow.implicitWidth + 48)
-                                    height: 60
-                                    radius: 28
-                                    color: MaterialTheme.record
-                                    scale: startRecMouse.pressed ? 0.97 : 1.0
-                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    // Idle CTA: Wide Pill Start Recording Button with Soft Shadow
+                                    Item {
+                                        visible: !recorderBackend.recording && !recorderBackend.paused
+                                        anchors.centerIn: parent
+                                        width: Math.max(216, startRecRow.implicitWidth + 56)
+                                        height: 62
 
+                                        Rectangle {
+                                            anchors.fill: startRecBtn
+                                            anchors.topMargin: 4
+                                            anchors.bottomMargin: -4
+                                            radius: 30
+                                            color: MaterialTheme.shadowSoft
+                                        }
+
+                                        Rectangle {
+                                            id: startRecBtn
+                                            anchors.fill: parent
+                                            radius: 28
+                                            color: MaterialTheme.record
+                                            opacity: startRecMouse.containsMouse ? 0.94 : 1.0
+                                            scale: startRecMouse.pressed ? 0.97 : 1.0
+                                            Behavior on scale { NumberAnimation { duration: 100 } }
+
+                                            RowLayout {
+                                                id: startRecRow
+                                                anchors.centerIn: parent
+                                                spacing: 10
+
+                                                SonaIcon {
+                                                    name: "mic"
+                                                    size: 20
+                                                    color: MaterialTheme.onRecord
+                                                }
+
+                                                Label {
+                                                    text: qsTr("Start recording")
+                                                    font.pixelSize: 16
+                                                    font.weight: Font.DemiBold
+                                                    color: MaterialTheme.onRecord
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: startRecMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: recorderBackend.startRecording()
+                                            }
+                                        }
+                                    }
+
+                                    // Desktop Active Session Controls: Single Centered Row
                                     RowLayout {
-                                        id: startRecRow
+                                        id: desktopActiveControls
+                                        visible: (recorderBackend.recording || recorderBackend.paused) && !window.compactLayout
                                         anchors.centerIn: parent
                                         spacing: 10
 
-                                        SonaIcon {
-                                            name: "mic"
-                                            size: 20
-                                            color: MaterialTheme.onRecord
-                                        }
+                                        // Discard Pill
+                                        Rectangle {
+                                            height: 48
+                                            width: dDiscardRow.implicitWidth + 32
+                                            radius: 24
+                                            color: dDiscardMouse.containsMouse ? MaterialTheme.recordContainer : MaterialTheme.surfaceContainer
+                                            scale: dDiscardMouse.pressed ? 0.97 : 1.0
+                                            Behavior on color { ColorAnimation { duration: 120 } }
+                                            Behavior on scale { NumberAnimation { duration: 90 } }
 
-                                        Label {
-                                            text: qsTr("Start recording")
-                                            font.pixelSize: 16
-                                            font.weight: Font.DemiBold
-                                            color: MaterialTheme.onRecord
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: startRecMouse
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: recorderBackend.startRecording()
-                                    }
-                                }
-
-                                // Active Session Pill Controls: Discard, Pause/Resume, Stop & Save, Mark
-                                Flow {
-                                    id: activeControlsFlow
-                                    visible: recorderBackend.recording || recorderBackend.paused
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: Math.min(parent.width, implicitWidth)
-                                    spacing: 10
-
-                                    // Discard Pill
-                                    Rectangle {
-                                        height: 48
-                                        width: discardRow.implicitWidth + 28
-                                        radius: 24
-                                        color: discardMouse.containsMouse ? MaterialTheme.recordContainer : MaterialTheme.surfaceContainer
-
-                                        RowLayout {
-                                            id: discardRow
-                                            anchors.centerIn: parent
-                                            spacing: 6
-                                            SonaIcon {
-                                                name: "trash"
-                                                size: 16
-                                                color: discardMouse.containsMouse ? MaterialTheme.onRecordContainer : MaterialTheme.onSurfaceVariant
+                                            RowLayout {
+                                                id: dDiscardRow
+                                                anchors.centerIn: parent
+                                                spacing: 6
+                                                SonaIcon {
+                                                    name: "trash"
+                                                    size: 16
+                                                    color: dDiscardMouse.containsMouse ? MaterialTheme.onRecordContainer : MaterialTheme.onSurfaceVariant
+                                                }
+                                                Label {
+                                                    text: qsTr("Discard")
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.Medium
+                                                    color: dDiscardMouse.containsMouse ? MaterialTheme.onRecordContainer : MaterialTheme.onSurfaceVariant
+                                                }
                                             }
-                                            Label {
-                                                text: qsTr("Discard")
-                                                font.pixelSize: 13
-                                                font.weight: Font.Medium
-                                                color: discardMouse.containsMouse ? MaterialTheme.onRecordContainer : MaterialTheme.onSurfaceVariant
+
+                                            MouseArea {
+                                                id: dDiscardMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: recorderBackend.discardRecording()
                                             }
                                         }
 
-                                        MouseArea {
-                                            id: discardMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: recorderBackend.discardRecording()
-                                        }
-                                    }
+                                        // Pause / Resume Pill
+                                        Rectangle {
+                                            height: 48
+                                            width: dPauseRow.implicitWidth + 32
+                                            radius: 24
+                                            color: MaterialTheme.primaryContainer
+                                            opacity: dPauseMouse.containsMouse ? 0.9 : 1.0
+                                            scale: dPauseMouse.pressed ? 0.97 : 1.0
+                                            Behavior on scale { NumberAnimation { duration: 90 } }
 
-                                    // Pause / Resume Pill
-                                    Rectangle {
-                                        height: 48
-                                        width: pauseRow.implicitWidth + 28
-                                        radius: 24
-                                        color: MaterialTheme.primaryContainer
-
-                                        RowLayout {
-                                            id: pauseRow
-                                            anchors.centerIn: parent
-                                            spacing: 6
-                                            SonaIcon {
-                                                name: recorderBackend.paused ? "play" : "pause"
-                                                size: 16
-                                                color: MaterialTheme.onPrimaryContainer
+                                            RowLayout {
+                                                id: dPauseRow
+                                                anchors.centerIn: parent
+                                                spacing: 6
+                                                SonaIcon {
+                                                    name: recorderBackend.paused ? "play" : "pause"
+                                                    size: 16
+                                                    color: MaterialTheme.onPrimaryContainer
+                                                }
+                                                Label {
+                                                    text: recorderBackend.paused ? qsTr("Resume") : qsTr("Pause")
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.DemiBold
+                                                    color: MaterialTheme.onPrimaryContainer
+                                                }
                                             }
-                                            Label {
-                                                text: recorderBackend.paused ? qsTr("Resume") : qsTr("Pause")
-                                                font.pixelSize: 13
-                                                font.weight: Font.DemiBold
-                                                color: MaterialTheme.onPrimaryContainer
-                                            }
-                                        }
 
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: recorderBackend.paused
-                                                       ? recorderBackend.resumeRecording()
-                                                       : recorderBackend.pauseRecording()
-                                        }
-                                    }
-
-                                    // Stop & Save Primary Pill
-                                    Rectangle {
-                                        height: 52
-                                        width: saveRow.implicitWidth + 36
-                                        radius: 24
-                                        color: MaterialTheme.primary
-                                        scale: saveMouse.pressed ? 0.97 : 1.0
-                                        Behavior on scale { NumberAnimation { duration: 100 } }
-
-                                        RowLayout {
-                                            id: saveRow
-                                            anchors.centerIn: parent
-                                            spacing: 8
-                                            SonaIcon {
-                                                name: "check"
-                                                size: 18
-                                                color: MaterialTheme.onPrimary
-                                            }
-                                            Label {
-                                                text: qsTr("Stop & save")
-                                                font.pixelSize: 14
-                                                font.weight: Font.DemiBold
-                                                color: MaterialTheme.onPrimary
+                                            MouseArea {
+                                                id: dPauseMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: recorderBackend.paused
+                                                           ? recorderBackend.resumeRecording()
+                                                           : recorderBackend.pauseRecording()
                                             }
                                         }
 
-                                        MouseArea {
-                                            id: saveMouse
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: recorderBackend.stopAndSave()
-                                        }
-                                    }
-
-                                    // Mark Pill
-                                    Rectangle {
-                                        height: 48
-                                        width: markRow.implicitWidth + 28
-                                        radius: 24
-                                        color: markMouse.containsMouse ? MaterialTheme.surfaceContainerHigh : MaterialTheme.surfaceContainer
-
-                                        RowLayout {
-                                            id: markRow
-                                            anchors.centerIn: parent
-                                            spacing: 6
-                                            SonaIcon {
-                                                name: "flag"
-                                                size: 16
-                                                color: MaterialTheme.onSurface
-                                            }
-                                            Label {
-                                                text: qsTr("Mark")
-                                                font.pixelSize: 13
-                                                font.weight: Font.Medium
-                                                color: MaterialTheme.onSurface
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            id: markMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: recorderBackend.addMarker("")
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Live Transcript Panel shown below buttons during recording
-                            Rectangle {
-                                visible: (recorderBackend.recording || recorderBackend.paused) && whisperTranscriber.liveEnabled
-                                Layout.fillWidth: true
-                                Layout.topMargin: 4
-                                radius: 18
-                                color: MaterialTheme.surface
-                                implicitHeight: liveTranscriptCol.implicitHeight + 28
-
-                                ColumnLayout {
-                                    id: liveTranscriptCol
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.top: parent.top
-                                    anchors.margins: 14
-                                    spacing: 8
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 6
-
-                                        SonaIcon {
-                                            name: "shield-check"
-                                            size: 14
+                                        // Stop & Save Primary Pill
+                                        Rectangle {
+                                            height: 54
+                                            width: dSaveRow.implicitWidth + 40
+                                            radius: 24
                                             color: MaterialTheme.primary
+                                            opacity: dSaveMouse.containsMouse ? 0.93 : 1.0
+                                            scale: dSaveMouse.pressed ? 0.97 : 1.0
+                                            Behavior on scale { NumberAnimation { duration: 90 } }
+
+                                            RowLayout {
+                                                id: dSaveRow
+                                                anchors.centerIn: parent
+                                                spacing: 8
+                                                SonaIcon {
+                                                    name: "check"
+                                                    size: 18
+                                                    color: MaterialTheme.onPrimary
+                                                }
+                                                Label {
+                                                    text: qsTr("Stop & save")
+                                                    font.pixelSize: 14
+                                                    font.weight: Font.DemiBold
+                                                    color: MaterialTheme.onPrimary
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: dSaveMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: recorderBackend.stopAndSave()
+                                            }
                                         }
 
-                                        Label {
-                                            text: qsTr("Live Transcript") + " · " + whisperTranscriber.activeModelId.toUpperCase()
-                                            font.pixelSize: 12
-                                            font.weight: Font.DemiBold
-                                            color: MaterialTheme.onSurface
-                                            Layout.fillWidth: true
-                                        }
+                                        // Mark Pill
+                                        Rectangle {
+                                            height: 48
+                                            width: dMarkRow.implicitWidth + 32
+                                            radius: 24
+                                            color: dMarkMouse.containsMouse ? MaterialTheme.surfaceContainerHigh : MaterialTheme.surfaceContainer
+                                            scale: dMarkMouse.pressed ? 0.97 : 1.0
+                                            Behavior on color { ColorAnimation { duration: 120 } }
+                                            Behavior on scale { NumberAnimation { duration: 90 } }
 
-                                        Label {
-                                            text: whisperTranscriber.liveStatus.length > 0
-                                                  ? whisperTranscriber.liveStatus
-                                                  : (recorderBackend.paused ? qsTr("Paused") : qsTr("Listening locally…"))
-                                            font.pixelSize: 11
-                                            font.weight: Font.Medium
-                                            color: recorderBackend.paused ? MaterialTheme.onSurfaceVariant : MaterialTheme.primary
+                                            RowLayout {
+                                                id: dMarkRow
+                                                anchors.centerIn: parent
+                                                spacing: 6
+                                                SonaIcon {
+                                                    name: "flag"
+                                                    size: 16
+                                                    color: MaterialTheme.onSurface
+                                                }
+                                                Label {
+                                                    text: qsTr("Mark")
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.Medium
+                                                    color: MaterialTheme.onSurface
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: dMarkMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: recorderBackend.addMarker("")
+                                            }
                                         }
                                     }
 
-                                    Flickable {
-                                        id: liveTextScroll
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: Math.min(132, Math.max(46, liveBodyLabel.implicitHeight + 6))
-                                        clip: true
-                                        contentWidth: width
-                                        contentHeight: liveBodyLabel.implicitHeight
-                                        boundsBehavior: Flickable.StopAtBounds
+                                    // Mobile / Android Active Session Controls: Two Balanced Centered Rows (matches web 390px)
+                                    ColumnLayout {
+                                        id: mobileActiveControls
+                                        visible: (recorderBackend.recording || recorderBackend.paused) && window.compactLayout
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        spacing: 10
 
-                                        Label {
-                                            id: liveBodyLabel
-                                            width: liveTextScroll.width
-                                            wrapMode: Text.Wrap
-                                            lineHeight: 1.4
-                                            font.pixelSize: whisperTranscriber.liveTranscript.length > 0 ? 13 : 12
-                                            color: whisperTranscriber.liveTranscript.length > 0
-                                                   ? MaterialTheme.onSurface
-                                                   : MaterialTheme.onSurfaceVariant
-                                            text: whisperTranscriber.liveTranscript.length > 0
-                                                  ? whisperTranscriber.liveTranscript
-                                                  : qsTr("Listening to your voice feed locally… words appear every few seconds and a final full-audio pass will refine the text in Library when you stop.")
-                                            onImplicitHeightChanged: {
-                                                if (liveTextScroll.contentHeight > liveTextScroll.height) {
-                                                    liveTextScroll.contentY = liveTextScroll.contentHeight - liveTextScroll.height
+                                        RowLayout {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            spacing: 10
+
+                                            Rectangle {
+                                                height: 48
+                                                width: mDiscardRow.implicitWidth + 32
+                                                radius: 24
+                                                color: mDiscardMouse.pressed ? MaterialTheme.recordContainer : MaterialTheme.surfaceContainer
+                                                scale: mDiscardMouse.pressed ? 0.97 : 1.0
+                                                Behavior on scale { NumberAnimation { duration: 90 } }
+
+                                                RowLayout {
+                                                    id: mDiscardRow
+                                                    anchors.centerIn: parent
+                                                    spacing: 6
+                                                    SonaIcon {
+                                                        name: "trash"
+                                                        size: 16
+                                                        color: mDiscardMouse.pressed ? MaterialTheme.onRecordContainer : MaterialTheme.onSurfaceVariant
+                                                    }
+                                                    Label {
+                                                        text: qsTr("Discard")
+                                                        font.pixelSize: 13
+                                                        font.weight: Font.Medium
+                                                        color: mDiscardMouse.pressed ? MaterialTheme.onRecordContainer : MaterialTheme.onSurfaceVariant
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: mDiscardMouse
+                                                    anchors.fill: parent
+                                                    onClicked: recorderBackend.discardRecording()
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                height: 48
+                                                width: mPauseRow.implicitWidth + 32
+                                                radius: 24
+                                                color: MaterialTheme.primaryContainer
+                                                scale: mPauseMouse.pressed ? 0.97 : 1.0
+                                                Behavior on scale { NumberAnimation { duration: 90 } }
+
+                                                RowLayout {
+                                                    id: mPauseRow
+                                                    anchors.centerIn: parent
+                                                    spacing: 6
+                                                    SonaIcon {
+                                                        name: recorderBackend.paused ? "play" : "pause"
+                                                        size: 16
+                                                        color: MaterialTheme.onPrimaryContainer
+                                                    }
+                                                    Label {
+                                                        text: recorderBackend.paused ? qsTr("Resume") : qsTr("Pause")
+                                                        font.pixelSize: 13
+                                                        font.weight: Font.DemiBold
+                                                        color: MaterialTheme.onPrimaryContainer
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: mPauseMouse
+                                                    anchors.fill: parent
+                                                    onClicked: recorderBackend.paused
+                                                               ? recorderBackend.resumeRecording()
+                                                               : recorderBackend.pauseRecording()
+                                                }
+                                            }
+                                        }
+
+                                        RowLayout {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            spacing: 10
+
+                                            Rectangle {
+                                                height: 54
+                                                width: mSaveRow.implicitWidth + 40
+                                                radius: 24
+                                                color: MaterialTheme.primary
+                                                scale: mSaveMouse.pressed ? 0.97 : 1.0
+                                                Behavior on scale { NumberAnimation { duration: 90 } }
+
+                                                RowLayout {
+                                                    id: mSaveRow
+                                                    anchors.centerIn: parent
+                                                    spacing: 8
+                                                    SonaIcon {
+                                                        name: "check"
+                                                        size: 18
+                                                        color: MaterialTheme.onPrimary
+                                                    }
+                                                    Label {
+                                                        text: qsTr("Stop & save")
+                                                        font.pixelSize: 14
+                                                        font.weight: Font.DemiBold
+                                                        color: MaterialTheme.onPrimary
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: mSaveMouse
+                                                    anchors.fill: parent
+                                                    onClicked: recorderBackend.stopAndSave()
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                height: 48
+                                                width: mMarkRow.implicitWidth + 32
+                                                radius: 24
+                                                color: mMarkMouse.pressed ? MaterialTheme.surfaceContainerHigh : MaterialTheme.surfaceContainer
+                                                scale: mMarkMouse.pressed ? 0.97 : 1.0
+                                                Behavior on scale { NumberAnimation { duration: 90 } }
+
+                                                RowLayout {
+                                                    id: mMarkRow
+                                                    anchors.centerIn: parent
+                                                    spacing: 6
+                                                    SonaIcon {
+                                                        name: "flag"
+                                                        size: 16
+                                                        color: MaterialTheme.onSurface
+                                                    }
+                                                    Label {
+                                                        text: qsTr("Mark")
+                                                        font.pixelSize: 13
+                                                        font.weight: Font.Medium
+                                                        color: MaterialTheme.onSurface
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: mMarkMouse
+                                                    anchors.fill: parent
+                                                    onClicked: recorderBackend.addMarker("")
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            // Quiet Architectural Footer Note
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.topMargin: 10
-                                height: 1
-                                color: MaterialTheme.outlineVariant
-                                opacity: 0.7
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    text: recorderBackend.platformLabel
-                                    font.pixelSize: 12
-                                    color: MaterialTheme.onSurfaceVariant
-                                    elide: Text.ElideRight
+                                // Live Transcript Panel shown below buttons during recording
+                                Rectangle {
+                                    visible: (recorderBackend.recording || recorderBackend.paused) && whisperTranscriber.liveEnabled
                                     Layout.fillWidth: true
+                                    Layout.topMargin: 4
+                                    radius: 18
+                                    color: MaterialTheme.surface
+                                    border.color: MaterialTheme.cardBorder
+                                    border.width: 1
+                                    implicitHeight: liveTranscriptCol.implicitHeight + 28
+
+                                    ColumnLayout {
+                                        id: liveTranscriptCol
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
+                                        anchors.margins: 14
+                                        spacing: 8
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+
+                                            SonaIcon {
+                                                name: "shield-check"
+                                                size: 14
+                                                color: MaterialTheme.primary
+                                            }
+
+                                            Label {
+                                                text: qsTr("Live Transcript")
+                                                font.pixelSize: 12
+                                                font.weight: Font.DemiBold
+                                                color: MaterialTheme.onSurface
+                                            }
+
+                                            Label {
+                                                text: "· " + MaterialTheme.modelDisplayName(whisperTranscriber.activeModelId)
+                                                font.pixelSize: 11
+                                                color: MaterialTheme.onSurfaceVariant
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+
+                                            Rectangle {
+                                                visible: whisperTranscriber.liveUpdating
+                                                width: 7
+                                                height: 7
+                                                radius: 3.5
+                                                color: MaterialTheme.primary
+
+                                                SequentialAnimation on opacity {
+                                                    running: whisperTranscriber.liveUpdating
+                                                    loops: Animation.Infinite
+                                                    NumberAnimation { from: 1.0; to: 0.25; duration: 500 }
+                                                    NumberAnimation { from: 0.25; to: 1.0; duration: 500 }
+                                                }
+                                            }
+
+                                            Label {
+                                                text: whisperTranscriber.liveStatus.length > 0
+                                                      ? whisperTranscriber.liveStatus
+                                                      : (recorderBackend.paused ? qsTr("Paused") : qsTr("Listening locally…"))
+                                                font.pixelSize: 11
+                                                font.weight: Font.Medium
+                                                color: recorderBackend.paused ? MaterialTheme.onSurfaceVariant : MaterialTheme.primary
+                                            }
+                                        }
+
+                                        Flickable {
+                                            id: liveTextScroll
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Math.min(136, Math.max(48, liveBodyLabel.implicitHeight + 6))
+                                            clip: true
+                                            contentWidth: width
+                                            contentHeight: liveBodyLabel.implicitHeight
+                                            boundsBehavior: Flickable.StopAtBounds
+
+                                            Label {
+                                                id: liveBodyLabel
+                                                width: liveTextScroll.width
+                                                wrapMode: Text.Wrap
+                                                lineHeight: 1.45
+                                                font.pixelSize: whisperTranscriber.liveTranscript.length > 0 ? 13 : 12
+                                                color: whisperTranscriber.liveTranscript.length > 0
+                                                       ? MaterialTheme.onSurface
+                                                       : MaterialTheme.onSurfaceVariant
+                                                text: whisperTranscriber.liveTranscript.length > 0
+                                                      ? whisperTranscriber.liveTranscript
+                                                      : qsTr("Listening to your voice feed locally… words appear every few seconds and a final full-audio pass will refine the text in Library when you stop.")
+                                                onImplicitHeightChanged: {
+                                                    if (liveTextScroll.contentHeight > liveTextScroll.height) {
+                                                        liveTextScroll.contentY = liveTextScroll.contentHeight - liveTextScroll.height
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                Label {
-                                    text: qsTr("Palette: ") + MaterialTheme.seedName
-                                    font.pixelSize: 12
-                                    color: MaterialTheme.onSurfaceVariant
+
+                                // Quiet Architectural Footer Note
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 8
+                                    height: 1
+                                    color: MaterialTheme.hairline
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Label {
+                                        text: recorderBackend.platformLabel
+                                        font.pixelSize: 12
+                                        color: MaterialTheme.onSurfaceVariant
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                    Label {
+                                        text: qsTr("Seed: ") + MaterialTheme.seedName
+                                        font.pixelSize: 12
+                                        color: MaterialTheme.onSurfaceVariant
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // Right Column (or Below on Mobile): Recent Recordings
+                    // Right Column (or Below on Mobile): Full Interactive Recent Recordings Cards (matches Web RecorderView)
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.columnSpan: window.wideDesktop ? 5 : 1
@@ -1279,24 +1633,28 @@ ApplicationWindow {
                                 text: qsTr("Recent Recordings")
                                 font.pixelSize: 18
                                 font.weight: Font.DemiBold
+                                font.letterSpacing: -0.2
                                 color: MaterialTheme.onSurface
                             }
 
                             Item { Layout.fillWidth: true }
 
                             MouseArea {
-                                implicitWidth: viewAllLabel.implicitWidth
+                                id: viewAllMouse
+                                implicitWidth: viewAllLabel.implicitWidth + 8
                                 implicitHeight: 32
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: window.currentTab = 1
 
                                 Label {
                                     id: viewAllLabel
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.centerIn: parent
                                     text: qsTr("View all") + " (" + recordingModel.totalCount + ")"
                                     font.pixelSize: 13
                                     font.weight: Font.DemiBold
                                     color: MaterialTheme.primary
+                                    opacity: viewAllMouse.containsMouse ? 0.8 : 1.0
                                 }
                             }
                         }
@@ -1307,7 +1665,9 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             radius: MaterialTheme.radiusLarge
                             color: MaterialTheme.surfaceContainerLow
-                            implicitHeight: 128
+                            border.color: MaterialTheme.cardBorder
+                            border.width: 1
+                            implicitHeight: 136
 
                             ColumnLayout {
                                 anchors.centerIn: parent
@@ -1317,7 +1677,7 @@ ApplicationWindow {
                                 Label {
                                     Layout.alignment: Qt.AlignHCenter
                                     text: qsTr("No recordings yet")
-                                    font.pixelSize: 14
+                                    font.pixelSize: 15
                                     font.weight: Font.DemiBold
                                     color: MaterialTheme.onSurface
                                 }
@@ -1333,7 +1693,7 @@ ApplicationWindow {
                             }
                         }
 
-                        // Up to 3 Recent Interactive Cards
+                        // Up to 3 Recent Full Interactive Mini-Player Cards (Matches Web RecordingCard compact mode!)
                         Repeater {
                             model: recordingModel
 
@@ -1347,92 +1707,325 @@ ApplicationWindow {
                                 required property real durationMs
                                 required property int sampleRate
                                 required property bool starred
+                                required property var peaks
 
                                 readonly property bool isCurrent: recorderBackend.activePlaybackPath === filePath
+                                readonly property bool isItemPlaying: isCurrent && recorderBackend.playing
+                                readonly property real progressRatio: (isCurrent && durationMs > 0)
+                                    ? Math.max(0, Math.min(1, recorderBackend.playbackPositionMs / durationMs))
+                                    : 0
 
                                 visible: index < 3
                                 Layout.fillWidth: true
-                                implicitHeight: visible ? (recentRow.implicitHeight + 28) : 0
-                                radius: 22
-                                color: isCurrent ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                                implicitHeight: visible ? (recentCardCol.implicitHeight + 32) : 0
+                                radius: MaterialTheme.radiusLarge
+                                color: isCurrent
+                                       ? MaterialTheme.activeCardSurface
+                                       : (recentCardHover.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                                border.color: MaterialTheme.cardBorder
+                                border.width: 1
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        recordingsPage.openDetail(recentCard.filePath)
-                                        window.currentTab = 1
-                                    }
+                                HoverHandler {
+                                    id: recentCardHover
                                 }
 
-                                RowLayout {
-                                    id: recentRow
+                                ColumnLayout {
+                                    id: recentCardCol
                                     anchors.left: parent.left
                                     anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.margins: 14
+                                    anchors.top: parent.top
+                                    anchors.margins: 16
                                     spacing: 12
 
-                                    Rectangle {
-                                        width: 42
-                                        height: 42
-                                        radius: 21
-                                        color: recentCard.isCurrent ? MaterialTheme.primary : MaterialTheme.secondaryContainer
+                                    // Top Row: Play Button + Title/Meta + Star Toggle
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 12
 
-                                        SonaIcon {
-                                            anchors.centerIn: parent
-                                            name: (recentCard.isCurrent && recorderBackend.playing) ? "pause" : "play"
-                                            size: 16
-                                            color: recentCard.isCurrent ? MaterialTheme.onPrimary : MaterialTheme.onSecondaryContainer
+                                        Rectangle {
+                                            Layout.alignment: Qt.AlignTop
+                                            width: 44
+                                            height: 44
+                                            radius: 22
+                                            color: recentCard.isCurrent
+                                                   ? MaterialTheme.primary
+                                                   : (rPlayMouse.containsMouse ? MaterialTheme.primary : MaterialTheme.secondaryContainer)
+                                            scale: rPlayMouse.pressed ? 0.94 : 1.0
+                                            Behavior on color { ColorAnimation { duration: 120 } }
+                                            Behavior on scale { NumberAnimation { duration: 90 } }
+
+                                            SonaIcon {
+                                                anchors.centerIn: parent
+                                                name: recentCard.isItemPlaying ? "pause" : "play"
+                                                filled: true
+                                                size: 17
+                                                color: (recentCard.isCurrent || rPlayMouse.containsMouse)
+                                                       ? MaterialTheme.onPrimary
+                                                       : MaterialTheme.onSecondaryContainer
+                                            }
+
+                                            MouseArea {
+                                                id: rPlayMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: recorderBackend.togglePlayback(recentCard.filePath)
+                                            }
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 3
+
+                                            Label {
+                                                text: recentCard.title
+                                                font.pixelSize: 15
+                                                font.weight: Font.DemiBold
+                                                color: MaterialTheme.onSurface
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        recordingsPage.openDetail(recentCard.filePath)
+                                                        window.currentTab = 1
+                                                    }
+                                                }
+                                            }
+
+                                            Label {
+                                                text: MaterialTheme.formatShortDuration(recentCard.durationMs)
+                                                      + " · " + recentCard.formatLabel
+                                                      + " · " + (recentCard.sampleRate === 44100 ? "44.1" : Math.round(recentCard.sampleRate / 1000)) + " kHz"
+                                                      + " · " + MaterialTheme.formatFileSize(recentCard.sizeBytes)
+                                                font.pixelSize: 12
+                                                color: MaterialTheme.onSurfaceVariant
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+                                        }
+
+                                        // Interactive Star Toggle Button
+                                        Rectangle {
+                                            Layout.alignment: Qt.AlignTop
+                                            width: 38
+                                            height: 38
+                                            radius: 19
+                                            color: rStarMouse.containsMouse ? MaterialTheme.surfaceContainerHigh : "transparent"
+
+                                            SonaIcon {
+                                                anchors.centerIn: parent
+                                                name: "star"
+                                                filled: recentCard.starred
+                                                size: 16
+                                                color: recentCard.starred ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
+                                            }
+
+                                            MouseArea {
+                                                id: rStarMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: recordingModel.toggleStar(recentCard.filePath)
+                                            }
+                                        }
+                                    }
+
+                                    // HiDPI Interactive Seekable Waveform Bar
+                                    Item {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 34
+
+                                        Canvas {
+                                            id: recentWave
+                                            anchors.fill: parent
+                                            antialiasing: true
+                                            smooth: true
+                                            canvasSize: Qt.size(Math.max(1, Math.ceil(width * window.dpr)), Math.max(1, Math.ceil(height * window.dpr)))
+
+                                            property real ratio: recentCard.progressRatio
+                                            property var barPeaks: recentCard.peaks
+                                            property color playedColor: MaterialTheme.primary
+                                            property color restColor: MaterialTheme.outlineVariant
+
+                                            onRatioChanged: requestPaint()
+                                            onBarPeaksChanged: requestPaint()
+                                            onPlayedColorChanged: requestPaint()
+                                            onRestColorChanged: requestPaint()
+                                            onWidthChanged: requestPaint()
+                                            onVisibleChanged: if (visible) requestPaint()
+
+                                            onPaint: {
+                                                if (width <= 0 || height <= 0) return
+                                                const ctx = getContext("2d")
+                                                ctx.reset()
+                                                ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
+                                                ctx.scale(window.dpr, window.dpr)
+                                                const arr = barPeaks || []
+                                                const n = arr.length
+                                                if (n === 0) return
+                                                const gap = 2.5
+                                                const bw = Math.max(2.2, (width - (n - 1) * gap) / n)
+                                                const midY = height / 2
+                                                for (let i = 0; i < n; i++) {
+                                                    const h = Math.max(5, arr[i] * (height - 4))
+                                                    const x = i * (bw + gap)
+                                                    const isPlayed = recentCard.isCurrent && (i / n) <= ratio
+                                                    ctx.fillStyle = isPlayed ? playedColor : restColor
+                                                    ctx.beginPath()
+                                                    ctx.roundedRect(x, midY - h / 2, bw, h, bw / 2, bw / 2)
+                                                    ctx.fill()
+                                                }
+                                            }
                                         }
 
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: recorderBackend.togglePlayback(recentCard.filePath)
+                                            onClicked: (mouse) => {
+                                                const ratio = Math.max(0, Math.min(1, mouse.x / Math.max(1, width)))
+                                                if (!recentCard.isCurrent) recorderBackend.togglePlayback(recentCard.filePath)
+                                                recorderBackend.seekPlayback(Math.round(ratio * recentCard.durationMs))
+                                            }
                                         }
                                     }
 
-                                    ColumnLayout {
+                                    // Footer Divider + Time & Inline Actions
+                                    Rectangle {
                                         Layout.fillWidth: true
-                                        spacing: 3
+                                        height: 1
+                                        color: MaterialTheme.hairline
+                                    }
 
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 6
-                                            Label {
-                                                text: recentCard.title
-                                                font.pixelSize: 14
-                                                font.weight: Font.DemiBold
-                                                color: MaterialTheme.onSurface
-                                                elide: Text.ElideRight
-                                                Layout.fillWidth: true
-                                            }
-                                            SonaIcon {
-                                                visible: recentCard.starred
-                                                name: "star"
-                                                filled: true
-                                                size: 13
-                                                color: MaterialTheme.primary
-                                            }
-                                        }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
 
                                         Label {
-                                            text: MaterialTheme.formatShortDuration(recentCard.durationMs)
-                                                  + " · " + recentCard.formatLabel
-                                                  + " · " + (recentCard.sampleRate === 44100 ? "44.1" : Math.round(recentCard.sampleRate / 1000)) + " kHz"
-                                                  + " · " + MaterialTheme.formatFileSize(recentCard.sizeBytes)
+                                            text: MaterialTheme.formatShortDuration(recentCard.isCurrent ? recorderBackend.playbackPositionMs : 0)
+                                                  + " / " + MaterialTheme.formatShortDuration(recentCard.durationMs)
+                                            font.family: "monospace"
                                             font.pixelSize: 12
                                             color: MaterialTheme.onSurfaceVariant
-                                            elide: Text.ElideRight
-                                            Layout.fillWidth: true
                                         }
-                                    }
 
-                                    SonaIcon {
-                                        name: "chevron-right"
-                                        size: 16
-                                        color: MaterialTheme.onSurfaceVariant
+                                        Item { Layout.fillWidth: true }
+
+                                        // Details / Open Action
+                                        Rectangle {
+                                            visible: window.recentConfirmDeletePath !== recentCard.filePath
+                                            height: 32
+                                            width: rDetailRow.implicitWidth + 16
+                                            radius: 16
+                                            color: rDetailMouse.containsMouse ? MaterialTheme.surfaceContainerHigh : "transparent"
+
+                                            RowLayout {
+                                                id: rDetailRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+                                                SonaIcon { name: "file-text"; size: 13; color: MaterialTheme.onSurfaceVariant }
+                                                Label { text: qsTr("Details"); font.pixelSize: 12; font.weight: Font.Medium; color: MaterialTheme.onSurfaceVariant }
+                                            }
+
+                                            MouseArea {
+                                                id: rDetailMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    recordingsPage.openDetail(recentCard.filePath)
+                                                    window.currentTab = 1
+                                                }
+                                            }
+                                        }
+
+                                        // Inline Delete Confirmation
+                                        RowLayout {
+                                            visible: window.recentConfirmDeletePath === recentCard.filePath
+                                            spacing: 6
+
+                                            Rectangle {
+                                                height: 30
+                                                width: rConfirmLbl.implicitWidth + 18
+                                                radius: 15
+                                                color: MaterialTheme.record
+
+                                                Label {
+                                                    id: rConfirmLbl
+                                                    anchors.centerIn: parent
+                                                    text: qsTr("Confirm")
+                                                    font.pixelSize: 11
+                                                    font.weight: Font.DemiBold
+                                                    color: MaterialTheme.onRecord
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        window.recentConfirmDeletePath = ""
+                                                        recorderBackend.deleteRecording(recentCard.filePath)
+                                                    }
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                height: 30
+                                                width: rCancelLbl.implicitWidth + 16
+                                                radius: 15
+                                                color: MaterialTheme.surfaceContainerHigh
+
+                                                Label {
+                                                    id: rCancelLbl
+                                                    anchors.centerIn: parent
+                                                    text: qsTr("Cancel")
+                                                    font.pixelSize: 11
+                                                    color: MaterialTheme.onSurfaceVariant
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: window.recentConfirmDeletePath = ""
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: window.recentConfirmDeletePath !== recentCard.filePath
+                                            height: 32
+                                            width: rDelRow.implicitWidth + 16
+                                            radius: 16
+                                            color: rDelMouse.containsMouse ? MaterialTheme.recordContainer : "transparent"
+
+                                            RowLayout {
+                                                id: rDelRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+                                                SonaIcon {
+                                                    name: "trash"
+                                                    size: 13
+                                                    color: rDelMouse.containsMouse ? MaterialTheme.onRecordContainer : MaterialTheme.onSurfaceVariant
+                                                }
+                                                Label {
+                                                    text: qsTr("Delete")
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Medium
+                                                    color: rDelMouse.containsMouse ? MaterialTheme.onRecordContainer : MaterialTheme.onSurfaceVariant
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: rDelMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: window.recentConfirmDeletePath = recentCard.filePath
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1456,14 +2049,15 @@ ApplicationWindow {
     // Material 3 Bottom Navigation Bar for Android / Compact Portrait (matches TopBar.tsx)
     footer: Rectangle {
         visible: window.compactLayout
-        implicitHeight: 64
+        implicitHeight: 68
         color: MaterialTheme.surfaceContainerLow
+        Behavior on color { ColorAnimation { duration: 160 } }
 
         Rectangle {
             anchors.top: parent.top
             width: parent.width
             height: 1
-            color: MaterialTheme.outlineVariant
+            color: MaterialTheme.hairline
         }
 
         RowLayout {
@@ -1490,19 +2084,21 @@ ApplicationWindow {
 
                     ColumnLayout {
                         anchors.centerIn: parent
-                        spacing: 3
+                        spacing: 4
 
                         Rectangle {
                             Layout.alignment: Qt.AlignHCenter
-                            width: 64
-                            height: 30
-                            radius: 15
+                            width: bottomTabItem.active ? 64 : 44
+                            height: 32
+                            radius: 16
                             color: bottomTabItem.active ? MaterialTheme.primaryContainer : "transparent"
+                            Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 140 } }
 
                             SonaIcon {
                                 anchors.centerIn: parent
                                 name: bottomTabItem.modelData.icon
-                                size: 18
+                                size: 19
                                 color: bottomTabItem.active
                                        ? MaterialTheme.onPrimaryContainer
                                        : MaterialTheme.onSurfaceVariant
@@ -1511,7 +2107,9 @@ ApplicationWindow {
 
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: bottomTabItem.modelData.label
+                            text: bottomTabItem.modelData.index === 1 && recordingModel.totalCount > 0
+                                  ? (bottomTabItem.modelData.label + " (" + recordingModel.totalCount + ")")
+                                  : bottomTabItem.modelData.label
                             font.pixelSize: 12
                             font.weight: bottomTabItem.active ? Font.DemiBold : Font.Medium
                             color: bottomTabItem.active
@@ -1527,6 +2125,7 @@ ApplicationWindow {
     SettingsSheet {
         id: settingsSheet
         compactLayout: window.compactLayout
+        onRequestWhisperModelSwitch: whisperModal.openForSettings()
     }
 
     WhisperModal {
@@ -1540,6 +2139,7 @@ ApplicationWindow {
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Window
 
 Item {
     id: root
@@ -1555,6 +2155,8 @@ Item {
     property string actionTargetTitle: ""
     property string actionTargetMeta: ""
     property bool actionTargetStarred: false
+
+    readonly property real dpr: Math.max(1.0, Math.min(4.0, Screen.devicePixelRatio || 1.0))
 
     signal requestNewRecording()
     signal requestWhisperSetup(string filePath, string title)
@@ -1609,6 +2211,7 @@ Item {
                         text: qsTr("Library")
                         font.pixelSize: 24
                         font.weight: Font.Bold
+                        font.letterSpacing: -0.4
                         color: MaterialTheme.onSurface
                         Layout.fillWidth: true
                     }
@@ -1618,7 +2221,12 @@ Item {
                         width: 44
                         height: 44
                         radius: 22
-                        color: root.mobileSearchOpen ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainer
+                        color: root.mobileSearchOpen ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                        border.color: root.mobileSearchOpen ? MaterialTheme.primary : MaterialTheme.cardBorder
+                        border.width: 1
+                        scale: mSearchArea.pressed ? 0.94 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 140 } }
 
                         SonaIcon {
                             anchors.centerIn: parent
@@ -1628,6 +2236,7 @@ Item {
                         }
 
                         MouseArea {
+                            id: mSearchArea
                             anchors.fill: parent
                             onClicked: {
                                 root.mobileSearchOpen = !root.mobileSearchOpen
@@ -1642,7 +2251,12 @@ Item {
                         width: 44
                         height: 44
                         radius: 22
-                        color: viewPopup.opened ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainer
+                        color: viewPopup.opened ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                        border.color: viewPopup.opened ? MaterialTheme.primary : MaterialTheme.cardBorder
+                        border.width: 1
+                        scale: mViewArea.pressed ? 0.94 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 140 } }
 
                         SonaIcon {
                             anchors.centerIn: parent
@@ -1652,6 +2266,7 @@ Item {
                         }
 
                         MouseArea {
+                            id: mViewArea
                             anchors.fill: parent
                             onClicked: viewPopup.open()
                         }
@@ -1665,6 +2280,8 @@ Item {
                     height: 44
                     radius: 22
                     color: MaterialTheme.surfaceContainerLow
+                    border.color: mSearchField.activeFocus ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: mSearchField.activeFocus ? 1.5 : 1
 
                     RowLayout {
                         anchors.fill: parent
@@ -1679,6 +2296,7 @@ Item {
                         }
 
                         TextField {
+                            id: mSearchField
                             Layout.fillWidth: true
                             placeholderText: qsTr("Search recordings")
                             text: recordingModel.searchQuery
@@ -1731,6 +2349,7 @@ Item {
                             text: qsTr("Library")
                             font.pixelSize: 28
                             font.weight: Font.Bold
+                            font.letterSpacing: -0.5
                             color: MaterialTheme.onSurface
                         }
                         Label {
@@ -1750,6 +2369,11 @@ Item {
                         width: newRecRow.implicitWidth + 32
                         radius: 22
                         color: MaterialTheme.primaryContainer
+                        border.color: newRecArea.containsMouse ? MaterialTheme.primary : "transparent"
+                        border.width: 1
+                        scale: newRecArea.pressed ? 0.97 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 140 } }
 
                         RowLayout {
                             id: newRecRow
@@ -1769,7 +2393,9 @@ Item {
                         }
 
                         MouseArea {
+                            id: newRecArea
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: root.requestNewRecording()
                         }
@@ -1787,6 +2413,8 @@ Item {
                         height: 44
                         radius: 22
                         color: MaterialTheme.surfaceContainerLow
+                        border.color: dSearchField.activeFocus ? MaterialTheme.primary : MaterialTheme.cardBorder
+                        border.width: dSearchField.activeFocus ? 1.5 : 1
 
                         RowLayout {
                             anchors.fill: parent
@@ -1801,8 +2429,9 @@ Item {
                             }
 
                             TextField {
+                                id: dSearchField
                                 Layout.fillWidth: true
-                                placeholderText: qsTr("Search by title or format")
+                                placeholderText: qsTr("Search by title, format, or transcript")
                                 text: recordingModel.searchQuery
                                 onTextChanged: recordingModel.searchQuery = text
                                 font.pixelSize: 14
@@ -1841,6 +2470,8 @@ Item {
                         height: 42
                         radius: 21
                         color: MaterialTheme.surfaceContainer
+                        border.color: MaterialTheme.cardBorder
+                        border.width: 1
                         implicitWidth: filterRow.implicitWidth + 8
 
                         RowLayout {
@@ -1860,7 +2491,8 @@ Item {
                                     height: 34
                                     width: fLbl.implicitWidth + 26
                                     radius: 17
-                                    color: active ? MaterialTheme.surfaceElevated : "transparent"
+                                    color: active ? MaterialTheme.surfaceElevated : (fArea.containsMouse ? MaterialTheme.surfaceContainerHigh : "transparent")
+                                    Behavior on color { ColorAnimation { duration: 140 } }
 
                                     Label {
                                         id: fLbl
@@ -1872,7 +2504,9 @@ Item {
                                     }
 
                                     MouseArea {
+                                        id: fArea
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: recordingModel.filterMode = fPill.modelData.id
                                     }
@@ -1887,7 +2521,12 @@ Item {
                         height: 42
                         width: deskViewRow.implicitWidth + 28
                         radius: 21
-                        color: viewPopup.opened ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                        color: viewPopup.opened
+                               ? MaterialTheme.primaryContainer
+                               : (dViewArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                        border.color: viewPopup.opened ? MaterialTheme.primary : MaterialTheme.cardBorder
+                        border.width: 1
+                        Behavior on color { ColorAnimation { duration: 140 } }
 
                         RowLayout {
                             id: deskViewRow
@@ -1907,7 +2546,9 @@ Item {
                         }
 
                         MouseArea {
+                            id: dViewArea
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: viewPopup.open()
                         }
@@ -1935,7 +2576,9 @@ Item {
                 Layout.rightMargin: root.compactLayout ? 16 : 28
                 radius: MaterialTheme.radiusLarge
                 color: MaterialTheme.surfaceContainerLow
-                implicitHeight: emptyCol.implicitHeight + 56
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+                implicitHeight: emptyCol.implicitHeight + 60
 
                 ColumnLayout {
                     id: emptyCol
@@ -1973,6 +2616,8 @@ Item {
                         width: resetLbl.implicitWidth + 36
                         radius: 20
                         color: MaterialTheme.primary
+                        scale: resetArea.pressed ? 0.96 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
 
                         Label {
                             id: resetLbl
@@ -1984,6 +2629,7 @@ Item {
                         }
 
                         MouseArea {
+                            id: resetArea
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
@@ -2028,10 +2674,18 @@ Item {
                         ? Math.max(0, Math.min(1, recorderBackend.playbackPositionMs / durationMs))
                         : 0
 
+                    HoverHandler { id: cardHover }
+
                     width: ListView.view.width
-                    implicitHeight: root.briefView ? (briefRowLayout.implicitHeight + 26) : (expandedCol.implicitHeight + 32)
+                    implicitHeight: root.briefView ? (briefRowLayout.implicitHeight + 28) : (expandedCol.implicitHeight + 36)
                     radius: root.briefView ? MaterialTheme.radiusMedium : MaterialTheme.radiusLarge
-                    color: isCurrent ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                    color: isCurrent
+                           ? MaterialTheme.activeCardSurface
+                           : (cardHover.hovered ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                    border.color: isCurrent ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: 1
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on border.color { ColorAnimation { duration: 150 } }
 
                     // ==========================================
                     // BRIEF VIEW LAYOUT (matches BriefRecordingRow.tsx)
@@ -2076,15 +2730,20 @@ Item {
                             height: 44
                             radius: 22
                             color: card.isCurrent ? MaterialTheme.primary : MaterialTheme.secondaryContainer
+                            scale: briefPlayArea.pressed ? 0.93 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
+                            Behavior on color { ColorAnimation { duration: 140 } }
 
                             SonaIcon {
                                 anchors.centerIn: parent
                                 name: card.isItemPlaying ? "pause" : "play"
-                                size: 16
+                                filled: true
+                                size: 17
                                 color: card.isCurrent ? MaterialTheme.onPrimary : MaterialTheme.onSecondaryContainer
                             }
 
                             MouseArea {
+                                id: briefPlayArea
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: recorderBackend.togglePlayback(card.filePath)
@@ -2108,7 +2767,6 @@ Item {
                                     Layout.fillWidth: true
                                 }
 
-                                // Star icon right next to title (no "Starred" text)
                                 SonaIcon {
                                     visible: card.starred
                                     name: "star"
@@ -2131,20 +2789,20 @@ Item {
                                 spacing: 6
 
                                 Label {
-                                    text: card.formatLabel
+                                    text: card.formatLabel + " · " + card.modifiedText
                                     font.pixelSize: 12
                                     color: MaterialTheme.onSurfaceVariant
                                 }
 
                                 Label {
-                                    visible: card.clipTranscript.length > 0
+                                    visible: card.clipTranscript.length > 0 || card.isItemTranscribing
                                     text: "·"
                                     font.pixelSize: 12
                                     color: MaterialTheme.onSurfaceVariant
                                 }
 
                                 RowLayout {
-                                    visible: card.clipTranscript.length > 0
+                                    visible: card.clipTranscript.length > 0 || card.isItemTranscribing
                                     spacing: 4
                                     SonaIcon {
                                         name: "file-text"
@@ -2152,7 +2810,7 @@ Item {
                                         color: MaterialTheme.primary
                                     }
                                     Label {
-                                        text: qsTr("Transcript")
+                                        text: card.isItemTranscribing ? qsTr("Refining…") : qsTr("Transcript")
                                         font.pixelSize: 12
                                         font.weight: Font.Medium
                                         color: MaterialTheme.primary
@@ -2177,7 +2835,7 @@ Item {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.margins: 16
+                        anchors.margins: 18
                         spacing: 12
 
                         // Top Row: Play button + Title/Meta (or Inline Rename) + Star button
@@ -2191,15 +2849,20 @@ Item {
                                 height: 44
                                 radius: 22
                                 color: card.isCurrent ? MaterialTheme.primary : MaterialTheme.secondaryContainer
+                                scale: expPlayArea.pressed ? 0.93 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 100 } }
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
                                 SonaIcon {
                                     anchors.centerIn: parent
                                     name: card.isItemPlaying ? "pause" : "play"
+                                    filled: true
                                     size: 17
                                     color: card.isCurrent ? MaterialTheme.onPrimary : MaterialTheme.onSecondaryContainer
                                 }
 
                                 MouseArea {
+                                    id: expPlayArea
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: recorderBackend.togglePlayback(card.filePath)
@@ -2210,21 +2873,36 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 3
 
-                                // Inline Rename Editor
+                                // Material 3 Tonal Inline Rename Editor (zero stock Qt TextField chrome)
                                 RowLayout {
                                     visible: root.editingPath === card.filePath
                                     Layout.fillWidth: true
                                     spacing: 6
 
-                                    TextField {
-                                        id: inlineRenameField
+                                    Rectangle {
                                         Layout.fillWidth: true
-                                        text: card.title
-                                        font.pixelSize: 14
-                                        color: MaterialTheme.onSurface
-                                        onAccepted: {
-                                            recorderBackend.renameRecording(card.filePath, text)
-                                            root.editingPath = ""
+                                        height: 38
+                                        radius: 14
+                                        color: MaterialTheme.surface
+                                        border.color: MaterialTheme.primary
+                                        border.width: 1.5
+
+                                        TextField {
+                                            id: inlineRenameField
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 12
+                                            text: card.title
+                                            font.pixelSize: 14
+                                            color: MaterialTheme.onSurface
+                                            background: Item {}
+                                            topPadding: 0
+                                            bottomPadding: 0
+                                            verticalAlignment: Text.AlignVCenter
+                                            onAccepted: {
+                                                recorderBackend.renameRecording(card.filePath, text)
+                                                root.editingPath = ""
+                                            }
                                         }
                                     }
 
@@ -2320,40 +2998,44 @@ Item {
                             }
                         }
 
-                        // Interactive Seekable Waveform Bar
+                        // HiDPI Interactive Seekable Waveform Bar
                         Item {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 40
+                            Layout.preferredHeight: 42
 
                             Canvas {
                                 id: cardWave
                                 anchors.fill: parent
                                 antialiasing: true
+                                canvasSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
 
                                 property real ratio: card.progressRatio
                                 property var barPeaks: card.peaks
                                 property color playedColor: MaterialTheme.primary
                                 property color restColor: MaterialTheme.outlineVariant
+                                property real pixelRatio: root.dpr
 
                                 onRatioChanged: requestPaint()
                                 onBarPeaksChanged: requestPaint()
                                 onPlayedColorChanged: requestPaint()
                                 onRestColorChanged: requestPaint()
+                                onPixelRatioChanged: requestPaint()
                                 onWidthChanged: requestPaint()
                                 onVisibleChanged: if (visible) requestPaint()
 
                                 onPaint: {
                                     const ctx = getContext("2d")
                                     ctx.reset()
+                                    ctx.scale(pixelRatio, pixelRatio)
                                     ctx.clearRect(0, 0, width, height)
                                     const arr = barPeaks || []
                                     const n = arr.length
                                     if (n === 0) return
                                     const gap = 2.5
-                                    const bw = Math.max(2, (width - (n - 1) * gap) / n)
+                                    const bw = Math.max(2.2, (width - (n - 1) * gap) / n)
                                     const midY = height / 2
                                     for (let i = 0; i < n; i++) {
-                                        const h = Math.max(5, arr[i] * (height - 6))
+                                        const h = Math.max(5, arr[i] * (height - 4))
                                         const x = i * (bw + gap)
                                         const isPlayed = card.isCurrent && (i / n) <= ratio
                                         ctx.fillStyle = isPlayed ? playedColor : restColor
@@ -2386,6 +3068,8 @@ Item {
                                 radius: 16
                                 color: MaterialTheme.primaryContainer
                                 opacity: whisperTranscriber.busy && !card.isItemTranscribing ? 0.55 : 1.0
+                                scale: transBtnArea.pressed ? 0.96 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 100 } }
 
                                 RowLayout {
                                     id: transRow
@@ -2400,7 +3084,9 @@ Item {
                                         text: card.isItemTranscribing
                                               ? (whisperTranscriber.downloading
                                                  ? qsTr("Downloading model… ") + whisperTranscriber.downloadProgress + "%"
-                                                 : qsTr("Transcribing locally…"))
+                                                 : (card.clipTranscript.length > 0
+                                                    ? qsTr("Refining transcript…")
+                                                    : qsTr("Transcribing locally…")))
                                               : (card.clipTranscript.length > 0 ? qsTr("Re-transcribe") : qsTr("Transcribe"))
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
@@ -2409,6 +3095,7 @@ Item {
                                 }
 
                                 MouseArea {
+                                    id: transBtnArea
                                     anchors.fill: parent
                                     enabled: !whisperTranscriber.busy
                                     cursorShape: Qt.PointingHandCursor
@@ -2447,8 +3134,7 @@ Item {
                         Rectangle {
                             Layout.fillWidth: true
                             height: 1
-                            color: MaterialTheme.outlineVariant
-                            opacity: 0.7
+                            color: MaterialTheme.hairline
                         }
 
                         RowLayout {
@@ -2514,6 +3200,7 @@ Item {
                                         root.confirmDeletePath = ""
                                         inlineRenameField.text = card.title
                                         root.editingPath = card.filePath
+                                        inlineRenameField.forceActiveFocus()
                                     }
                                 }
                             }
@@ -2610,12 +3297,14 @@ Item {
                             Layout.fillWidth: true
                             radius: 16
                             color: MaterialTheme.surface
-                            implicitHeight: transcriptCol.implicitHeight + 24
+                            border.color: MaterialTheme.cardBorder
+                            border.width: 1
+                            implicitHeight: transcriptCol.implicitHeight + 26
 
                             ColumnLayout {
                                 id: transcriptCol
                                 anchors.fill: parent
-                                anchors.margins: 12
+                                anchors.margins: 13
                                 spacing: 8
 
                                 RowLayout {
@@ -2629,10 +3318,12 @@ Item {
                                     }
 
                                     Label {
-                                        text: qsTr("Transcript · Whisper ") + card.clipModelId + qsTr(" (On-device)")
+                                        text: card.isItemTranscribing
+                                              ? qsTr("Final pass: refining transcript…")
+                                              : qsTr("Transcript · ") + MaterialTheme.modelDisplayName(card.clipModelId) + qsTr(" (On-device)")
                                         font.pixelSize: 11
                                         font.weight: Font.DemiBold
-                                        color: MaterialTheme.onSurfaceVariant
+                                        color: card.isItemTranscribing ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
                                         Layout.fillWidth: true
                                         elide: Text.ElideRight
                                     }
@@ -2641,7 +3332,9 @@ Item {
                                         height: 28
                                         width: copyRow.implicitWidth + 18
                                         radius: 14
-                                        color: MaterialTheme.surfaceContainerLow
+                                        color: copyArea.containsMouse ? MaterialTheme.surfaceContainer : MaterialTheme.surfaceContainerLow
+                                        border.color: MaterialTheme.cardBorder
+                                        border.width: 1
 
                                         RowLayout {
                                             id: copyRow
@@ -2661,7 +3354,9 @@ Item {
                                         }
 
                                         MouseArea {
+                                            id: copyArea
                                             anchors.fill: parent
+                                            hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 recorderBackend.copyToClipboard(card.clipTranscript)
@@ -2676,7 +3371,7 @@ Item {
                                     Layout.fillWidth: true
                                     wrapMode: Text.Wrap
                                     font.pixelSize: 13
-                                    lineHeight: 1.35
+                                    lineHeight: 1.4
                                     color: MaterialTheme.onSurface
                                     text: card.clipTranscript
                                 }
@@ -2715,6 +3410,7 @@ Item {
         readonly property bool dIsPlaying: dIsCurrent && recorderBackend.playing
         readonly property bool dIsTranscribing: whisperTranscriber.busy && whisperTranscriber.transcribingPath === root.detailPath
         readonly property string dTranscript: whisperTranscriber.transcriptRevision >= 0 ? whisperTranscriber.transcriptFor(root.detailPath) : ""
+        readonly property string dModelId: whisperTranscriber.transcriptRevision >= 0 ? whisperTranscriber.transcriptModelFor(root.detailPath) : ""
         readonly property real dProgressRatio: (dIsCurrent && dDuration > 0)
             ? Math.max(0, Math.min(1, recorderBackend.playbackPositionMs / dDuration))
             : 0
@@ -2735,7 +3431,11 @@ Item {
                     height: 44
                     width: backRow.implicitWidth + 28
                     radius: 22
-                    color: MaterialTheme.surfaceContainerLow
+                    color: backBtnArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow
+                    border.color: MaterialTheme.cardBorder
+                    border.width: 1
+                    scale: backBtnArea.pressed ? 0.96 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
 
                     RowLayout {
                         id: backRow
@@ -2751,7 +3451,9 @@ Item {
                     }
 
                     MouseArea {
+                        id: backBtnArea
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.detailPath = ""
@@ -2768,6 +3470,10 @@ Item {
                     height: 44
                     radius: 22
                     color: detailFlick.dStarred ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                    border.color: detailFlick.dStarred ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: 1
+                    scale: detStarArea.pressed ? 0.94 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
 
                     SonaIcon {
                         anchors.centerIn: parent
@@ -2778,6 +3484,7 @@ Item {
                     }
 
                     MouseArea {
+                        id: detStarArea
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: recordingModel.toggleStar(root.detailPath)
@@ -2790,12 +3497,14 @@ Item {
                 Layout.fillWidth: true
                 radius: MaterialTheme.radiusExtraLarge
                 color: MaterialTheme.surfaceContainerLow
-                implicitHeight: detailPlayerCol.implicitHeight + 40
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+                implicitHeight: detailPlayerCol.implicitHeight + 44
 
                 ColumnLayout {
                     id: detailPlayerCol
                     anchors.fill: parent
-                    anchors.margins: 20
+                    anchors.margins: 22
                     spacing: 16
 
                     RowLayout {
@@ -2807,15 +3516,19 @@ Item {
                             height: 52
                             radius: 26
                             color: detailFlick.dIsCurrent ? MaterialTheme.primary : MaterialTheme.primaryContainer
+                            scale: detPlayArea.pressed ? 0.93 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
 
                             SonaIcon {
                                 anchors.centerIn: parent
                                 name: detailFlick.dIsPlaying ? "pause" : "play"
+                                filled: true
                                 size: 22
                                 color: detailFlick.dIsCurrent ? MaterialTheme.onPrimary : MaterialTheme.onPrimaryContainer
                             }
 
                             MouseArea {
+                                id: detPlayArea
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: recorderBackend.togglePlayback(root.detailPath)
@@ -2832,6 +3545,7 @@ Item {
                                 text: detailFlick.dTitle
                                 font.pixelSize: root.compactLayout ? 20 : 22
                                 font.weight: Font.Bold
+                                font.letterSpacing: -0.3
                                 color: MaterialTheme.onSurface
                             }
 
@@ -2843,40 +3557,46 @@ Item {
                         }
                     }
 
-                    // Tall Full-Width Seekable Waveform
+                    // Tall HiDPI Full-Width Seekable Waveform
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 56
+                        Layout.preferredHeight: 60
                         radius: 16
                         color: MaterialTheme.surface
+                        border.color: MaterialTheme.cardBorder
+                        border.width: 1
 
                         Canvas {
                             id: detailWave
                             anchors.fill: parent
                             anchors.margins: 10
                             antialiasing: true
+                            canvasSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
 
                             property real ratio: detailFlick.dProgressRatio
                             property var barPeaks: detailFlick.dPeaks
                             property color playedColor: MaterialTheme.primary
                             property color restColor: MaterialTheme.outlineVariant
+                            property real pixelRatio: root.dpr
 
                             onRatioChanged: requestPaint()
                             onBarPeaksChanged: requestPaint()
                             onPlayedColorChanged: requestPaint()
                             onRestColorChanged: requestPaint()
+                            onPixelRatioChanged: requestPaint()
                             onWidthChanged: requestPaint()
                             onVisibleChanged: if (visible) requestPaint()
 
                             onPaint: {
                                 const ctx = getContext("2d")
                                 ctx.reset()
+                                ctx.scale(pixelRatio, pixelRatio)
                                 ctx.clearRect(0, 0, width, height)
                                 const arr = barPeaks || []
                                 const n = arr.length
                                 if (n === 0) return
                                 const gap = 3
-                                const bw = Math.max(2, (width - (n - 1) * gap) / n)
+                                const bw = Math.max(2.2, (width - (n - 1) * gap) / n)
                                 const midY = height / 2
                                 for (let i = 0; i < n; i++) {
                                     const h = Math.max(6, arr[i] * (height - 4))
@@ -2944,10 +3664,12 @@ Item {
                         spacing: 8
 
                         Rectangle {
-                            height: 36
-                            width: detTransRow.implicitWidth + 26
-                            radius: 18
+                            height: 38
+                            width: detTransRow.implicitWidth + 28
+                            radius: 19
                             color: MaterialTheme.primaryContainer
+                            scale: detTransArea.pressed ? 0.96 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
 
                             RowLayout {
                                 id: detTransRow
@@ -2958,7 +3680,9 @@ Item {
                                     text: detailFlick.dIsTranscribing
                                           ? (whisperTranscriber.downloading
                                              ? qsTr("Downloading… ") + whisperTranscriber.downloadProgress + "%"
-                                             : qsTr("Transcribing locally…"))
+                                             : (detailFlick.dTranscript.length > 0
+                                                ? qsTr("Refining transcript…")
+                                                : qsTr("Transcribing locally…")))
                                           : (detailFlick.dTranscript.length > 0 ? qsTr("Re-transcribe") : qsTr("Transcribe"))
                                     font.pixelSize: 12
                                     font.weight: Font.DemiBold
@@ -2967,6 +3691,7 @@ Item {
                             }
 
                             MouseArea {
+                                id: detTransArea
                                 anchors.fill: parent
                                 enabled: !whisperTranscriber.busy
                                 cursorShape: Qt.PointingHandCursor
@@ -2975,16 +3700,16 @@ Item {
                         }
 
                         Rectangle {
-                            height: 36
+                            height: 38
                             width: detModelLbl.implicitWidth + 24
-                            radius: 18
-                            color: MaterialTheme.surfaceContainer
+                            radius: 19
+                            color: detModelArea.containsMouse ? MaterialTheme.surfaceContainerHigh : MaterialTheme.surfaceContainer
 
                             Label {
                                 id: detModelLbl
                                 anchors.centerIn: parent
                                 text: whisperTranscriber.hasInstalledModel
-                                      ? qsTr("Model: Whisper ") + whisperTranscriber.activeModelId
+                                      ? qsTr("Model: ") + MaterialTheme.modelDisplayName(whisperTranscriber.activeModelId)
                                       : qsTr("Whisper models")
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
@@ -2992,7 +3717,9 @@ Item {
                             }
 
                             MouseArea {
+                                id: detModelArea
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 enabled: !whisperTranscriber.busy
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: root.requestWhisperSetup(root.detailPath, detailFlick.dTitle)
@@ -3000,10 +3727,12 @@ Item {
                         }
 
                         Rectangle {
-                            height: 36
+                            height: 38
                             width: detDelRow.implicitWidth + 22
-                            radius: 18
+                            radius: 19
                             color: MaterialTheme.recordContainer
+                            scale: detDelArea.pressed ? 0.96 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
 
                             RowLayout {
                                 id: detDelRow
@@ -3019,6 +3748,7 @@ Item {
                             }
 
                             MouseArea {
+                                id: detDelArea
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
@@ -3037,12 +3767,14 @@ Item {
                 Layout.fillWidth: true
                 radius: MaterialTheme.radiusExtraLarge
                 color: MaterialTheme.surfaceContainerLow
-                implicitHeight: metaCardCol.implicitHeight + 40
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+                implicitHeight: metaCardCol.implicitHeight + 44
 
                 ColumnLayout {
                     id: metaCardCol
                     anchors.fill: parent
-                    anchors.margins: 20
+                    anchors.margins: 22
                     spacing: 14
 
                     Label {
@@ -3098,12 +3830,14 @@ Item {
                 Layout.fillWidth: true
                 radius: MaterialTheme.radiusExtraLarge
                 color: MaterialTheme.surfaceContainerLow
-                implicitHeight: detTransCardCol.implicitHeight + 40
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+                implicitHeight: detTransCardCol.implicitHeight + 44
 
                 ColumnLayout {
                     id: detTransCardCol
                     anchors.fill: parent
-                    anchors.margins: 20
+                    anchors.margins: 22
                     spacing: 12
 
                     RowLayout {
@@ -3122,9 +3856,11 @@ Item {
                                 spacing: 5
                                 SonaIcon { name: "shield-check"; size: 13; color: MaterialTheme.primary }
                                 Label {
-                                    text: qsTr("Processed locally via whisper.cpp")
+                                    text: detailFlick.dIsTranscribing
+                                          ? qsTr("Final pass: refining transcript locally…")
+                                          : MaterialTheme.modelDisplayName(detailFlick.dModelId) + qsTr(" · On-device whisper.cpp")
                                     font.pixelSize: 12
-                                    color: MaterialTheme.onSurfaceVariant
+                                    color: detailFlick.dIsTranscribing ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
                                 }
                             }
                         }
@@ -3133,7 +3869,7 @@ Item {
                             height: 36
                             width: detCopyRow.implicitWidth + 24
                             radius: 18
-                            color: MaterialTheme.surfaceContainer
+                            color: detCopyArea.containsMouse ? MaterialTheme.surfaceContainerHigh : MaterialTheme.surfaceContainer
 
                             RowLayout {
                                 id: detCopyRow
@@ -3153,7 +3889,9 @@ Item {
                             }
 
                             MouseArea {
+                                id: detCopyArea
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     recorderBackend.copyToClipboard(detailFlick.dTranscript)
@@ -3168,6 +3906,8 @@ Item {
                         Layout.fillWidth: true
                         radius: 16
                         color: MaterialTheme.surface
+                        border.color: MaterialTheme.cardBorder
+                        border.width: 1
                         implicitHeight: detTransBody.implicitHeight + 28
 
                         Label {
@@ -3199,11 +3939,23 @@ Item {
         width: 268
         padding: 12
 
-        background: Rectangle {
-            radius: MaterialTheme.radiusLarge
-            color: MaterialTheme.surface
-            border.color: MaterialTheme.outlineVariant
-            border.width: 1
+        background: Item {
+            Rectangle {
+                anchors.fill: parent
+                anchors.topMargin: 6
+                anchors.leftMargin: -4
+                anchors.rightMargin: -4
+                anchors.bottomMargin: -8
+                radius: MaterialTheme.radiusLarge + 2
+                color: MaterialTheme.shadowSoft
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: MaterialTheme.radiusLarge
+                color: MaterialTheme.surfaceElevated
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+            }
         }
 
         contentItem: ColumnLayout {
@@ -3232,6 +3984,7 @@ Item {
                     height: 40
                     radius: 16
                     color: active ? MaterialTheme.primaryContainer : (sortArea.containsMouse ? MaterialTheme.surfaceContainer : "transparent")
+                    Behavior on color { ColorAnimation { duration: 120 } }
 
                     RowLayout {
                         anchors.fill: parent
@@ -3265,7 +4018,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 height: 1
-                color: MaterialTheme.outlineVariant
+                color: MaterialTheme.hairline
             }
 
             Label {
@@ -3286,6 +4039,8 @@ Item {
                     height: 54
                     radius: 16
                     color: root.briefView ? MaterialTheme.primary : MaterialTheme.surfaceContainerLow
+                    border.color: root.briefView ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: 1
 
                     ColumnLayout {
                         anchors.centerIn: parent
@@ -3320,6 +4075,8 @@ Item {
                     height: 54
                     radius: 16
                     color: !root.briefView ? MaterialTheme.primary : MaterialTheme.surfaceContainerLow
+                    border.color: !root.briefView ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: 1
 
                     ColumnLayout {
                         anchors.centerIn: parent
@@ -3364,13 +4121,26 @@ Item {
         y: root.compactLayout ? (root.height - height) : ((root.height - height) / 2)
         padding: 20
 
-        Overlay.modal: Rectangle { color: "#73000000" }
+        Overlay.modal: Rectangle { color: "#66000000" }
 
-        background: Rectangle {
-            radius: MaterialTheme.radiusExtraLarge
-            color: MaterialTheme.surface
-            border.color: MaterialTheme.outlineVariant
-            border.width: root.compactLayout ? 0 : 1
+        background: Item {
+            Rectangle {
+                visible: !root.compactLayout
+                anchors.fill: parent
+                anchors.topMargin: 8
+                anchors.leftMargin: -4
+                anchors.rightMargin: -4
+                anchors.bottomMargin: -10
+                radius: MaterialTheme.radiusExtraLarge + 2
+                color: MaterialTheme.shadowSoft
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: MaterialTheme.radiusExtraLarge
+                color: MaterialTheme.surfaceElevated
+                border.color: MaterialTheme.cardBorder
+                border.width: root.compactLayout ? 0 : 1
+            }
         }
 
         contentItem: ColumnLayout {
@@ -3484,7 +4254,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 height: 1
-                color: MaterialTheme.outlineVariant
+                color: MaterialTheme.hairline
                 Layout.topMargin: 4
             }
 
@@ -3524,32 +4294,47 @@ Popup {
     property string activeTab: "audio" // "audio" | "appearance" | "about"
     property string aboutSubpage: ""   // "" | "storage" | "about-app" | "license"
 
+    signal requestWhisperModelSwitch()
+
     readonly property real overlayW: parent ? parent.width : 420
     readonly property real overlayH: parent ? parent.height : 720
 
     modal: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
-    width: compactLayout ? overlayW : Math.min(overlayW - 32, 510)
-    height: Math.min(overlayH * 0.88, sheetContent.implicitHeight + 48)
+    width: compactLayout ? overlayW : Math.min(overlayW - 32, 520)
+    height: Math.min(overlayH * 0.88, sheetContent.implicitHeight + 52)
     x: (overlayW - width) / 2
     y: compactLayout ? (overlayH - height) : ((overlayH - height) / 2)
     padding: 0
 
     onClosed: root.aboutSubpage = ""
 
-    Overlay.modal: Rectangle { color: "#73000000" }
+    Overlay.modal: Rectangle { color: "#66000000" }
 
-    background: Rectangle {
-        radius: MaterialTheme.radiusExtraLarge
-        color: MaterialTheme.surface
-        border.color: MaterialTheme.outlineVariant
-        border.width: root.compactLayout ? 0 : 1
+    background: Item {
+        Rectangle {
+            visible: !root.compactLayout
+            anchors.fill: parent
+            anchors.topMargin: 10
+            anchors.leftMargin: -5
+            anchors.rightMargin: -5
+            anchors.bottomMargin: -12
+            radius: MaterialTheme.radiusExtraLarge + 4
+            color: MaterialTheme.shadowSoft
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: MaterialTheme.radiusExtraLarge
+            color: MaterialTheme.surface
+            border.color: MaterialTheme.cardBorder
+            border.width: root.compactLayout ? 0 : 1
+        }
     }
 
     Flickable {
         anchors.fill: parent
-        anchors.margins: 22
+        anchors.margins: 24
         clip: true
         contentWidth: width
         contentHeight: sheetContent.implicitHeight
@@ -3582,6 +4367,7 @@ Popup {
                         text: qsTr("Recorder Settings")
                         font.pixelSize: 22
                         font.weight: Font.Bold
+                        font.letterSpacing: -0.35
                         color: MaterialTheme.onSurface
                     }
                     Label {
@@ -3599,6 +4385,8 @@ Popup {
                     height: 40
                     radius: 20
                     color: closeArea.containsMouse ? MaterialTheme.surfaceContainer : "transparent"
+                    scale: closeArea.pressed ? 0.93 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
 
                     SonaIcon {
                         anchors.centerIn: parent
@@ -3622,8 +4410,8 @@ Popup {
                 Layout.fillWidth: true
                 height: 48
                 radius: 24
-                color: MaterialTheme.surface
-                border.color: MaterialTheme.outlineVariant
+                color: MaterialTheme.surfaceContainerLow
+                border.color: MaterialTheme.cardBorder
                 border.width: 1
 
                 RowLayout {
@@ -3645,7 +4433,10 @@ Popup {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             radius: 20
-                            color: selected ? MaterialTheme.primaryContainer : "transparent"
+                            color: selected
+                                   ? MaterialTheme.primaryContainer
+                                   : (tabArea.containsMouse ? MaterialTheme.surfaceContainer : "transparent")
+                            Behavior on color { ColorAnimation { duration: 140 } }
 
                             Label {
                                 anchors.centerIn: parent
@@ -3656,7 +4447,9 @@ Popup {
                             }
 
                             MouseArea {
+                                id: tabArea
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     root.activeTab = tabPill.modelData.id
@@ -3698,33 +4491,61 @@ Popup {
                             required property var modelData
                             readonly property bool active: recorderBackend.formatId === modelData.id
                             Layout.fillWidth: true
-                            implicitHeight: fmtCol.implicitHeight + 20
+                            implicitHeight: fmtRow.implicitHeight + 22
                             radius: 18
-                            color: active ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                            color: active
+                                   ? MaterialTheme.activeCardSurface
+                                   : (fmtArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                            border.color: active ? MaterialTheme.primary : MaterialTheme.cardBorder
+                            border.width: active ? 1.5 : 1
+                            Behavior on color { ColorAnimation { duration: 140 } }
 
-                            ColumnLayout {
-                                id: fmtCol
+                            RowLayout {
+                                id: fmtRow
                                 anchors.fill: parent
                                 anchors.margins: 12
-                                spacing: 2
-                                Label {
-                                    text: fmtCard.modelData.label
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
-                                    color: fmtCard.active ? MaterialTheme.onPrimaryContainer : MaterialTheme.onSurface
-                                }
-                                Label {
-                                    text: fmtCard.modelData.desc
-                                    font.pixelSize: 12
-                                    color: fmtCard.active ? MaterialTheme.onPrimaryContainer : MaterialTheme.onSurfaceVariant
-                                    wrapMode: Text.Wrap
+                                spacing: 12
+
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    opacity: fmtCard.active ? 0.85 : 1.0
+                                    spacing: 2
+                                    Label {
+                                        text: fmtCard.modelData.label
+                                        font.pixelSize: 14
+                                        font.weight: Font.DemiBold
+                                        color: MaterialTheme.onSurface
+                                    }
+                                    Label {
+                                        text: fmtCard.modelData.desc
+                                        font.pixelSize: 12
+                                        color: MaterialTheme.onSurfaceVariant
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 22
+                                    height: 22
+                                    radius: 11
+                                    color: fmtCard.active ? MaterialTheme.primary : "transparent"
+                                    border.color: fmtCard.active ? MaterialTheme.primary : MaterialTheme.outline
+                                    border.width: 2
+
+                                    SonaIcon {
+                                        visible: fmtCard.active
+                                        anchors.centerIn: parent
+                                        name: "check"
+                                        size: 12
+                                        color: MaterialTheme.onPrimary
+                                    }
                                 }
                             }
 
                             MouseArea {
+                                id: fmtArea
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: recorderBackend.formatId = fmtCard.modelData.id
                             }
@@ -3760,7 +4581,12 @@ Popup {
                                 Layout.fillWidth: true
                                 height: 44
                                 radius: 16
-                                color: active ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                                color: active
+                                       ? MaterialTheme.primaryContainer
+                                       : (srArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                                border.color: active ? MaterialTheme.primary : MaterialTheme.cardBorder
+                                border.width: active ? 1.5 : 1
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
                                 Label {
                                     anchors.centerIn: parent
@@ -3771,7 +4597,9 @@ Popup {
                                 }
 
                                 MouseArea {
+                                    id: srArea
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: recorderBackend.sampleRate = srBtn.modelData.rate
                                 }
@@ -3780,6 +4608,7 @@ Popup {
                     }
                 }
 
+                // Custom Material 3 Tonal Radio List for Microphone Input (no stock Qt ComboBox)
                 ColumnLayout {
                     visible: recorderBackend.availableInputDevices.length > 0
                     Layout.fillWidth: true
@@ -3791,11 +4620,198 @@ Popup {
                         color: MaterialTheme.onSurface
                     }
 
-                    ComboBox {
-                        Layout.fillWidth: true
+                    Repeater {
                         model: recorderBackend.availableInputDevices
-                        currentIndex: recorderBackend.selectedDeviceIndex
-                        onActivated: (idx) => recorderBackend.selectedDeviceIndex = idx
+
+                        delegate: Rectangle {
+                            id: micItem
+                            required property int index
+                            required property string modelData
+                            readonly property bool active: recorderBackend.selectedDeviceIndex === index
+                            Layout.fillWidth: true
+                            height: 46
+                            radius: 16
+                            color: active
+                                   ? MaterialTheme.activeCardSurface
+                                   : (micArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                            border.color: active ? MaterialTheme.primary : MaterialTheme.cardBorder
+                            border.width: active ? 1.5 : 1
+                            Behavior on color { ColorAnimation { duration: 140 } }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 12
+                                spacing: 10
+
+                                SonaIcon {
+                                    name: "mic"
+                                    size: 16
+                                    color: micItem.active ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: micItem.modelData
+                                    elide: Text.ElideRight
+                                    font.pixelSize: 13
+                                    font.weight: micItem.active ? Font.DemiBold : Font.Medium
+                                    color: MaterialTheme.onSurface
+                                }
+
+                                Rectangle {
+                                    width: 20
+                                    height: 20
+                                    radius: 10
+                                    color: micItem.active ? MaterialTheme.primary : "transparent"
+                                    border.color: micItem.active ? MaterialTheme.primary : MaterialTheme.outline
+                                    border.width: 2
+
+                                    SonaIcon {
+                                        visible: micItem.active
+                                        anchors.centerIn: parent
+                                        name: "check"
+                                        size: 11
+                                        color: MaterialTheme.onPrimary
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: micArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: recorderBackend.selectedDeviceIndex = micItem.index
+                            }
+                        }
+                    }
+                }
+
+                // Hairline divider before Whisper Model section
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: MaterialTheme.hairline
+                }
+
+                // On-Device Whisper Model Section
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("Whisper Model")
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        color: MaterialTheme.onSurface
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        SonaIcon {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 2
+                            name: "shield-check"
+                            size: 14
+                            color: MaterialTheme.primary
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            lineHeight: 1.35
+                            text: qsTr("Running completely on-device. No audio or transcript data leaves your device.")
+                            font.pixelSize: 12
+                            color: MaterialTheme.onSurfaceVariant
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: whisperSetRow.implicitHeight + 24
+                        radius: 18
+                        color: MaterialTheme.surfaceContainerLow
+                        border.color: MaterialTheme.cardBorder
+                        border.width: 1
+
+                        RowLayout {
+                            id: whisperSetRow
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 12
+
+                            Rectangle {
+                                width: 38
+                                height: 38
+                                radius: 19
+                                color: MaterialTheme.primaryContainer
+
+                                SonaIcon {
+                                    anchors.centerIn: parent
+                                    name: "cpu"
+                                    size: 17
+                                    color: MaterialTheme.onPrimaryContainer
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: whisperTranscriber.hasInstalledModel
+                                          ? MaterialTheme.modelDisplayName(whisperTranscriber.activeModelId)
+                                          : qsTr("Not downloaded")
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    color: MaterialTheme.onSurface
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    text: whisperTranscriber.downloading
+                                          ? qsTr("Downloading… ") + whisperTranscriber.downloadProgress + "%"
+                                          : (whisperTranscriber.hasInstalledModel
+                                             ? qsTr("Local · whisper.cpp")
+                                             : qsTr("Local offline speech-to-text"))
+                                    font.pixelSize: 12
+                                    color: MaterialTheme.onSurfaceVariant
+                                }
+                            }
+
+                            Rectangle {
+                                height: 38
+                                width: switchWhisperLbl.implicitWidth + 24
+                                radius: 19
+                                color: MaterialTheme.primaryContainer
+                                opacity: whisperTranscriber.busy ? 0.55 : 1.0
+                                scale: switchWhisperArea.pressed ? 0.96 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 100 } }
+
+                                Label {
+                                    id: switchWhisperLbl
+                                    anchors.centerIn: parent
+                                    text: whisperTranscriber.hasInstalledModel ? qsTr("Switch") : qsTr("Choose")
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    color: MaterialTheme.onPrimaryContainer
+                                }
+
+                                MouseArea {
+                                    id: switchWhisperArea
+                                    anchors.fill: parent
+                                    enabled: !whisperTranscriber.busy
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.requestWhisperModelSwitch()
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -3813,6 +4829,8 @@ Popup {
                     Layout.fillWidth: true
                     radius: 18
                     color: MaterialTheme.surfaceContainerLow
+                    border.color: MaterialTheme.cardBorder
+                    border.width: 1
                     implicitHeight: sysCol.implicitHeight + 28
 
                     ColumnLayout {
@@ -3843,12 +4861,15 @@ Popup {
                                 }
                             }
 
-                            // Material 3 Pill Switch
+                            // Material 3 Outlined Pill Switch
                             Rectangle {
                                 width: 48
                                 height: 28
                                 radius: 14
-                                color: MaterialTheme.followSystemTheme ? MaterialTheme.primary : MaterialTheme.outlineVariant
+                                color: MaterialTheme.followSystemTheme ? MaterialTheme.primary : MaterialTheme.surfaceContainerHigh
+                                border.color: MaterialTheme.followSystemTheme ? MaterialTheme.primary : MaterialTheme.outline
+                                border.width: 1
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
                                 Rectangle {
                                     width: 20
@@ -3856,8 +4877,8 @@ Popup {
                                     radius: 10
                                     anchors.verticalCenter: parent.verticalCenter
                                     x: MaterialTheme.followSystemTheme ? 24 : 4
-                                    color: MaterialTheme.surface
-                                    Behavior on x { NumberAnimation { duration: 140 } }
+                                    color: MaterialTheme.followSystemTheme ? MaterialTheme.onPrimary : MaterialTheme.onSurfaceVariant
+                                    Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                                 }
 
                                 MouseArea {
@@ -3931,9 +4952,14 @@ Popup {
                                 required property var modelData
                                 readonly property bool active: !MaterialTheme.followSystemTheme && MaterialTheme.seedId === modelData.id
                                 Layout.fillWidth: true
-                                height: 46
+                                height: 48
                                 radius: 16
-                                color: active ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                                color: active
+                                       ? MaterialTheme.activeCardSurface
+                                       : (seedArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                                border.color: active ? MaterialTheme.primary : MaterialTheme.cardBorder
+                                border.width: active ? 1.5 : 1
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -3942,24 +4968,35 @@ Popup {
                                     spacing: 10
 
                                     Rectangle {
-                                        width: 16
-                                        height: 16
-                                        radius: 8
+                                        width: 18
+                                        height: 18
+                                        radius: 9
                                         color: seedBtn.modelData.swatch
+                                        border.color: "#44FFFFFF"
+                                        border.width: 1.5
                                     }
 
                                     Label {
                                         text: seedBtn.modelData.label
                                         font.pixelSize: 13
                                         font.weight: seedBtn.active ? Font.DemiBold : Font.Medium
-                                        color: seedBtn.active ? MaterialTheme.onPrimaryContainer : MaterialTheme.onSurface
+                                        color: MaterialTheme.onSurface
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
+                                    }
+
+                                    SonaIcon {
+                                        visible: seedBtn.active
+                                        name: "check"
+                                        size: 14
+                                        color: MaterialTheme.primary
                                     }
                                 }
 
                                 MouseArea {
+                                    id: seedArea
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         recorderBackend.followSystemTheme = false
@@ -3976,6 +5013,8 @@ Popup {
                     Layout.fillWidth: true
                     radius: 18
                     color: MaterialTheme.surfaceContainerLow
+                    border.color: MaterialTheme.cardBorder
+                    border.width: 1
                     implicitHeight: darkRow.implicitHeight + 28
 
                     RowLayout {
@@ -4008,7 +5047,10 @@ Popup {
                             width: 48
                             height: 28
                             radius: 14
-                            color: MaterialTheme.darkMode ? MaterialTheme.primary : MaterialTheme.outlineVariant
+                            color: MaterialTheme.darkMode ? MaterialTheme.primary : MaterialTheme.surfaceContainerHigh
+                            border.color: MaterialTheme.darkMode ? MaterialTheme.primary : MaterialTheme.outline
+                            border.width: 1
+                            Behavior on color { ColorAnimation { duration: 140 } }
 
                             Rectangle {
                                 width: 20
@@ -4016,8 +5058,8 @@ Popup {
                                 radius: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 x: MaterialTheme.darkMode ? 24 : 4
-                                color: MaterialTheme.surface
-                                Behavior on x { NumberAnimation { duration: 140 } }
+                                color: MaterialTheme.darkMode ? MaterialTheme.onPrimary : MaterialTheme.onSurfaceVariant
+                                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                             }
 
                             MouseArea {
@@ -4034,13 +5076,15 @@ Popup {
             }
 
             // ========================
-            // TAB 3: ABOUT (grouped Material 3 list matching reference screenshot)
+            // TAB 3: ABOUT (grouped Material 3 list)
             // ========================
             Rectangle {
                 visible: root.activeTab === "about" && root.aboutSubpage === ""
                 Layout.fillWidth: true
                 radius: MaterialTheme.radiusLarge
                 color: MaterialTheme.surfaceContainerLow
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
                 clip: true
                 implicitHeight: aboutListCol.implicitHeight
 
@@ -4065,7 +5109,8 @@ Popup {
 
                             Rectangle {
                                 anchors.fill: parent
-                                color: aboutRowMouse.containsMouse ? MaterialTheme.surfaceContainer : "transparent"
+                                color: aboutRowMouse.containsMouse ? MaterialTheme.hoverCardSurface : "transparent"
+                                Behavior on color { ColorAnimation { duration: 120 } }
                             }
 
                             Rectangle {
@@ -4074,8 +5119,7 @@ Popup {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 height: 1
-                                color: MaterialTheme.outlineVariant
-                                opacity: 0.6
+                                color: MaterialTheme.hairline
                             }
 
                             RowLayout {
@@ -4130,6 +5174,8 @@ Popup {
                 Layout.fillWidth: true
                 radius: MaterialTheme.radiusLarge
                 color: MaterialTheme.surfaceContainerLow
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
                 implicitHeight: subpageCol.implicitHeight + 36
 
                 ColumnLayout {
@@ -4206,9 +5252,11 @@ Popup {
     property string targetTitle: ""
     property string selectedModelId: "tiny"
     property bool liveSetupMode: false
+    property bool settingsSwitchMode: false
 
     function openForRecording(filePath, title) {
         root.liveSetupMode = false
+        root.settingsSwitchMode = false
         root.targetPath = filePath
         root.targetTitle = title
         root.selectedModelId = whisperTranscriber.activeModelId || "tiny"
@@ -4217,9 +5265,19 @@ Popup {
 
     function openForLiveMode() {
         root.liveSetupMode = true
+        root.settingsSwitchMode = false
         root.targetPath = "__live__"
         root.targetTitle = ""
         root.selectedModelId = whisperTranscriber.hasInstalledModel ? (whisperTranscriber.activeModelId || "tiny") : "tiny"
+        root.open()
+    }
+
+    function openForSettings() {
+        root.liveSetupMode = false
+        root.settingsSwitchMode = true
+        root.targetPath = ""
+        root.targetTitle = ""
+        root.selectedModelId = whisperTranscriber.activeModelId || "tiny"
         root.open()
     }
 
@@ -4229,19 +5287,32 @@ Popup {
     modal: true
     closePolicy: whisperTranscriber.downloading ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     parent: Overlay.overlay
-    width: compactLayout ? overlayW : Math.min(overlayW - 32, 510)
-    height: Math.min(overlayH * 0.90, whisperCol.implicitHeight + 48)
+    width: compactLayout ? overlayW : Math.min(overlayW - 32, 520)
+    height: Math.min(overlayH * 0.90, whisperCol.implicitHeight + 52)
     x: (overlayW - width) / 2
     y: compactLayout ? (overlayH - height) : ((overlayH - height) / 2)
     padding: 0
 
-    Overlay.modal: Rectangle { color: "#73000000" }
+    Overlay.modal: Rectangle { color: "#66000000" }
 
-    background: Rectangle {
-        radius: MaterialTheme.radiusExtraLarge
-        color: MaterialTheme.surface
-        border.color: MaterialTheme.outlineVariant
-        border.width: root.compactLayout ? 0 : 1
+    background: Item {
+        Rectangle {
+            visible: !root.compactLayout
+            anchors.fill: parent
+            anchors.topMargin: 10
+            anchors.leftMargin: -5
+            anchors.rightMargin: -5
+            anchors.bottomMargin: -12
+            radius: MaterialTheme.radiusExtraLarge + 4
+            color: MaterialTheme.shadowSoft
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: MaterialTheme.radiusExtraLarge
+            color: MaterialTheme.surface
+            border.color: MaterialTheme.cardBorder
+            border.width: root.compactLayout ? 0 : 1
+        }
     }
 
     Connections {
@@ -4255,7 +5326,7 @@ Popup {
 
     Flickable {
         anchors.fill: parent
-        anchors.margins: 22
+        anchors.margins: 24
         clip: true
         contentWidth: width
         contentHeight: whisperCol.implicitHeight
@@ -4282,27 +5353,32 @@ Popup {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 3
+                    spacing: 4
                     Label {
                         text: qsTr("On-Device Speech to Text")
                         font.pixelSize: 20
                         font.weight: Font.Bold
+                        font.letterSpacing: -0.3
                         color: MaterialTheme.onSurface
                     }
                     Label {
                         text: root.liveSetupMode
                               ? qsTr("Enable live on-device speech-to-text during recording (Whisper Tiny recommended)")
-                              : (root.targetTitle.length > 0
-                                 ? qsTr("Transcribe \\"%1\\" offline with Whisper").arg(root.targetTitle)
-                                 : qsTr("Choose a local Whisper model for offline transcription"))
+                              : (root.settingsSwitchMode
+                                 ? qsTr("Choose or switch your local Whisper model for on-device transcription")
+                                 : (root.targetTitle.length > 0
+                                    ? qsTr("Transcribe \\"%1\\" offline with Whisper").arg(root.targetTitle)
+                                    : qsTr("Choose a local Whisper model for offline transcription")))
                         font.pixelSize: 12
+                        lineHeight: 1.35
                         color: MaterialTheme.onSurfaceVariant
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap
                         Layout.fillWidth: true
                     }
                 }
 
                 Rectangle {
+                    Layout.alignment: Qt.AlignTop
                     width: 38
                     height: 38
                     radius: 19
@@ -4332,7 +5408,9 @@ Popup {
                 Layout.fillWidth: true
                 radius: 18
                 color: MaterialTheme.primaryContainer
-                implicitHeight: privacyRow.implicitHeight + 24
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+                implicitHeight: privacyRow.implicitHeight + 26
 
                 RowLayout {
                     id: privacyRow
@@ -4390,7 +5468,7 @@ Popup {
             // 3 Selectable Model Radio Cards
             Repeater {
                 model: [
-                    { id: "tiny", name: "Whisper Tiny", size: "75 MB", speed: "Fastest", file: "ggml-tiny.bin", desc: qsTr("Lightweight model ideal for quick voice memos and older Android phones."), recommended: false },
+                    { id: "tiny", name: "Whisper Tiny", size: "75 MB", speed: "Fastest", file: "ggml-tiny.bin", desc: qsTr("Lightweight model ideal for live transcription, quick memos, and older Android phones."), recommended: false },
                     { id: "base", name: "Whisper Base", size: "142 MB", speed: "Balanced", file: "ggml-base.bin", desc: qsTr("Best balance of transcription accuracy and offline speed on Debian & Android."), recommended: true },
                     { id: "small", name: "Whisper Small", size: "466 MB", speed: "Accurate", file: "ggml-small.bin", desc: qsTr("High-accuracy multilingual speech recognition for interviews and lectures."), recommended: false }
                 ]
@@ -4400,19 +5478,23 @@ Popup {
                     required property var modelData
                     readonly property bool selected: root.selectedModelId === modelData.id
                     readonly property bool installed: whisperTranscriber.isModelInstalled(modelData.id)
+                    readonly property bool isRecommended: root.liveSetupMode ? (modelData.id === "tiny") : modelData.recommended
 
                     Layout.fillWidth: true
-                    implicitHeight: mCardRow.implicitHeight + 24
+                    implicitHeight: mCardRow.implicitHeight + 26
                     radius: 18
-                    color: selected ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
-                    border.color: selected ? MaterialTheme.primary : "transparent"
-                    border.width: selected ? 1.5 : 0
+                    color: selected
+                           ? MaterialTheme.activeCardSurface
+                           : (mCardArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                    border.color: selected ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: selected ? 1.5 : 1
                     opacity: whisperTranscriber.downloading ? 0.65 : 1.0
+                    Behavior on color { ColorAnimation { duration: 140 } }
 
                     RowLayout {
                         id: mCardRow
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.margins: 13
                         spacing: 12
 
                         Rectangle {
@@ -4458,6 +5540,7 @@ Popup {
                             Label {
                                 text: modelCard.modelData.desc
                                 font.pixelSize: 12
+                                lineHeight: 1.35
                                 color: MaterialTheme.onSurfaceVariant
                                 wrapMode: Text.Wrap
                                 Layout.fillWidth: true
@@ -4472,7 +5555,7 @@ Popup {
                                     color: MaterialTheme.onSurfaceVariant
                                 }
                                 Label {
-                                    visible: modelCard.installed || modelCard.modelData.recommended
+                                    visible: modelCard.installed || modelCard.isRecommended
                                     text: modelCard.installed ? qsTr("· Installed locally") : qsTr("· Recommended")
                                     font.pixelSize: 11
                                     font.weight: Font.DemiBold
@@ -4483,7 +5566,9 @@ Popup {
                     }
 
                     MouseArea {
+                        id: mCardArea
                         anchors.fill: parent
+                        hoverEnabled: true
                         enabled: !whisperTranscriber.downloading
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.selectedModelId = modelCard.modelData.id
@@ -4497,6 +5582,8 @@ Popup {
                 Layout.fillWidth: true
                 radius: 16
                 color: MaterialTheme.surfaceContainerLow
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
                 implicitHeight: dlCol.implicitHeight + 24
 
                 ColumnLayout {
@@ -4580,6 +5667,8 @@ Popup {
                     radius: 22
                     color: MaterialTheme.primary
                     opacity: whisperTranscriber.downloading ? 0.65 : 1.0
+                    scale: wConfirmArea.pressed ? 0.97 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
 
                     RowLayout {
                         id: wConfirmRow
@@ -4599,9 +5688,13 @@ Popup {
                                     return qsTr("Downloading… ") + whisperTranscriber.downloadProgress + "%"
                                 }
                                 if (whisperTranscriber.isModelInstalled(root.selectedModelId)) {
-                                    return root.liveSetupMode ? qsTr("Enable Live Transcript") : qsTr("Transcribe now")
+                                    if (root.liveSetupMode) return qsTr("Enable Live Transcript")
+                                    if (root.settingsSwitchMode) return qsTr("Switch to ") + MaterialTheme.modelDisplayName(root.selectedModelId)
+                                    return qsTr("Transcribe now")
                                 }
-                                return root.liveSetupMode ? qsTr("Download & Enable") : qsTr("Download & Transcribe")
+                                if (root.liveSetupMode) return qsTr("Download & Enable")
+                                if (root.settingsSwitchMode) return qsTr("Download & Switch")
+                                return qsTr("Download & Transcribe")
                             }
                             font.pixelSize: 13
                             font.weight: Font.DemiBold
@@ -4610,6 +5703,7 @@ Popup {
                     }
 
                     MouseArea {
+                        id: wConfirmArea
                         anchors.fill: parent
                         enabled: !whisperTranscriber.downloading
                         cursorShape: Qt.PointingHandCursor

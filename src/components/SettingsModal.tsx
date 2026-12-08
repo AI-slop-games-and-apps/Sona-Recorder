@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ChevronRight, Download, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Cpu, Download, ShieldCheck, X } from 'lucide-react';
 import type { InputSourceMode } from '../hooks/useAudioRecorder';
 import { GPLV3_LICENSE_TEXT } from '../qt/licenseText';
 import { MATERIAL_THEME_SEEDS, type ThemeSeedId } from '../qt/themeTokens';
@@ -8,6 +8,7 @@ import {
   type AudioFormatId,
   type SampleRateHz,
 } from '../utils/audioLogic';
+import { WHISPER_MODELS, type WhisperModelId } from '../utils/whisperLogic';
 
 type SettingsTab = 'audio' | 'appearance' | 'about';
 type AboutSubpage = null | 'storage' | 'about-app' | 'license';
@@ -21,12 +22,16 @@ interface SettingsModalProps {
   isDark: boolean;
   followSystemTheme: boolean;
   systemAccentHex: string | null;
+  activeWhisperModel: WhisperModelId | null;
+  installedWhisperModels: WhisperModelId[];
+  suppressEscape?: boolean;
   onChangeFormat: (format: AudioFormatId) => void;
   onChangeSampleRate: (rate: SampleRateHz) => void;
   onChangeInputMode: (mode: InputSourceMode) => void;
   onChangeSeedId: (seed: ThemeSeedId) => void;
   onToggleDark: () => void;
   onToggleFollowSystemTheme: () => void;
+  onOpenWhisperModelSwitch: () => void;
   onOpenQtCode: () => void;
   onOpenBuildGuide: () => void;
   onExportZip: () => void;
@@ -50,12 +55,16 @@ export function SettingsModal({
   isDark,
   followSystemTheme,
   systemAccentHex,
+  activeWhisperModel,
+  installedWhisperModels,
+  suppressEscape = false,
   onChangeFormat,
   onChangeSampleRate,
   onChangeInputMode,
   onChangeSeedId,
   onToggleDark,
   onToggleFollowSystemTheme,
+  onOpenWhisperModelSwitch,
   onOpenQtCode,
   onOpenBuildGuide,
   onExportZip,
@@ -70,7 +79,7 @@ export function SettingsModal({
       return;
     }
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !suppressEscape) {
         if (aboutSubpage) {
           setAboutSubpage(null);
         } else {
@@ -80,7 +89,7 @@ export function SettingsModal({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [aboutSubpage, open, onClose]);
+  }, [aboutSubpage, open, onClose, suppressEscape]);
 
   if (!open) return null;
 
@@ -259,6 +268,55 @@ export function SettingsModal({
               <p className="mt-1.5 text-xs text-[var(--m3-on-surface-variant)]">
                 Live Microphone records real device audio only. Choose Acoustic Test Signal to test playback without a mic.
               </p>
+            </div>
+
+            {/* On-Device Whisper Model Section */}
+            <div className="border-t border-[var(--m3-outline-variant)]/55 pt-4">
+              <p className="text-sm font-semibold text-[var(--m3-on-surface)]">
+                Whisper Model
+              </p>
+              <p className="mt-1 flex items-start gap-1.5 text-xs leading-snug text-[var(--m3-on-surface-variant)]">
+                <ShieldCheck
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--m3-primary)]"
+                  aria-hidden="true"
+                />
+                <span>
+                  Running completely on-device. No audio or transcript data leaves your device.
+                </span>
+              </p>
+
+              <div className="mt-2.5 flex items-center justify-between gap-3 rounded-2xl bg-[var(--m3-surface-low)] px-3.5 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--m3-primary-container)] text-[var(--m3-on-primary-container)]"
+                  >
+                    <Cpu className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold leading-tight text-[var(--m3-on-surface)]">
+                      {activeWhisperModel
+                        ? WHISPER_MODELS[activeWhisperModel].name
+                        : 'Not downloaded'}
+                    </p>
+                    <p className="mt-0.5 text-xs leading-snug text-[var(--m3-on-surface-variant)]">
+                      {activeWhisperModel
+                        ? `${WHISPER_MODELS[activeWhisperModel].sizeLabel} · ${WHISPER_MODELS[activeWhisperModel].speedLabel} · Local`
+                        : installedWhisperModels.length > 0
+                          ? `${installedWhisperModels.length} local model ready`
+                          : 'Local offline speech-to-text'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onOpenWhisperModelSwitch}
+                  className="inline-flex min-h-[38px] shrink-0 items-center rounded-full bg-[var(--m3-primary-container)] px-3.5 text-xs font-semibold text-[var(--m3-on-primary-container)] transition-opacity hover:opacity-90 whitespace-nowrap"
+                >
+                  {activeWhisperModel ? 'Switch' : 'Choose'}
+                </button>
+              </div>
             </div>
           </div>
         )}

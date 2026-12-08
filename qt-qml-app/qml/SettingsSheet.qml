@@ -9,32 +9,47 @@ Popup {
     property string activeTab: "audio" // "audio" | "appearance" | "about"
     property string aboutSubpage: ""   // "" | "storage" | "about-app" | "license"
 
+    signal requestWhisperModelSwitch()
+
     readonly property real overlayW: parent ? parent.width : 420
     readonly property real overlayH: parent ? parent.height : 720
 
     modal: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
-    width: compactLayout ? overlayW : Math.min(overlayW - 32, 510)
-    height: Math.min(overlayH * 0.88, sheetContent.implicitHeight + 48)
+    width: compactLayout ? overlayW : Math.min(overlayW - 32, 520)
+    height: Math.min(overlayH * 0.88, sheetContent.implicitHeight + 52)
     x: (overlayW - width) / 2
     y: compactLayout ? (overlayH - height) : ((overlayH - height) / 2)
     padding: 0
 
     onClosed: root.aboutSubpage = ""
 
-    Overlay.modal: Rectangle { color: "#73000000" }
+    Overlay.modal: Rectangle { color: "#66000000" }
 
-    background: Rectangle {
-        radius: MaterialTheme.radiusExtraLarge
-        color: MaterialTheme.surface
-        border.color: MaterialTheme.outlineVariant
-        border.width: root.compactLayout ? 0 : 1
+    background: Item {
+        Rectangle {
+            visible: !root.compactLayout
+            anchors.fill: parent
+            anchors.topMargin: 10
+            anchors.leftMargin: -5
+            anchors.rightMargin: -5
+            anchors.bottomMargin: -12
+            radius: MaterialTheme.radiusExtraLarge + 4
+            color: MaterialTheme.shadowSoft
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: MaterialTheme.radiusExtraLarge
+            color: MaterialTheme.surface
+            border.color: MaterialTheme.cardBorder
+            border.width: root.compactLayout ? 0 : 1
+        }
     }
 
     Flickable {
         anchors.fill: parent
-        anchors.margins: 22
+        anchors.margins: 24
         clip: true
         contentWidth: width
         contentHeight: sheetContent.implicitHeight
@@ -67,6 +82,7 @@ Popup {
                         text: qsTr("Recorder Settings")
                         font.pixelSize: 22
                         font.weight: Font.Bold
+                        font.letterSpacing: -0.35
                         color: MaterialTheme.onSurface
                     }
                     Label {
@@ -84,6 +100,8 @@ Popup {
                     height: 40
                     radius: 20
                     color: closeArea.containsMouse ? MaterialTheme.surfaceContainer : "transparent"
+                    scale: closeArea.pressed ? 0.93 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
 
                     SonaIcon {
                         anchors.centerIn: parent
@@ -107,8 +125,8 @@ Popup {
                 Layout.fillWidth: true
                 height: 48
                 radius: 24
-                color: MaterialTheme.surface
-                border.color: MaterialTheme.outlineVariant
+                color: MaterialTheme.surfaceContainerLow
+                border.color: MaterialTheme.cardBorder
                 border.width: 1
 
                 RowLayout {
@@ -130,7 +148,10 @@ Popup {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             radius: 20
-                            color: selected ? MaterialTheme.primaryContainer : "transparent"
+                            color: selected
+                                   ? MaterialTheme.primaryContainer
+                                   : (tabArea.containsMouse ? MaterialTheme.surfaceContainer : "transparent")
+                            Behavior on color { ColorAnimation { duration: 140 } }
 
                             Label {
                                 anchors.centerIn: parent
@@ -141,7 +162,9 @@ Popup {
                             }
 
                             MouseArea {
+                                id: tabArea
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     root.activeTab = tabPill.modelData.id
@@ -183,33 +206,61 @@ Popup {
                             required property var modelData
                             readonly property bool active: recorderBackend.formatId === modelData.id
                             Layout.fillWidth: true
-                            implicitHeight: fmtCol.implicitHeight + 20
+                            implicitHeight: fmtRow.implicitHeight + 22
                             radius: 18
-                            color: active ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                            color: active
+                                   ? MaterialTheme.activeCardSurface
+                                   : (fmtArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                            border.color: active ? MaterialTheme.primary : MaterialTheme.cardBorder
+                            border.width: active ? 1.5 : 1
+                            Behavior on color { ColorAnimation { duration: 140 } }
 
-                            ColumnLayout {
-                                id: fmtCol
+                            RowLayout {
+                                id: fmtRow
                                 anchors.fill: parent
                                 anchors.margins: 12
-                                spacing: 2
-                                Label {
-                                    text: fmtCard.modelData.label
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
-                                    color: fmtCard.active ? MaterialTheme.onPrimaryContainer : MaterialTheme.onSurface
-                                }
-                                Label {
-                                    text: fmtCard.modelData.desc
-                                    font.pixelSize: 12
-                                    color: fmtCard.active ? MaterialTheme.onPrimaryContainer : MaterialTheme.onSurfaceVariant
-                                    wrapMode: Text.Wrap
+                                spacing: 12
+
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    opacity: fmtCard.active ? 0.85 : 1.0
+                                    spacing: 2
+                                    Label {
+                                        text: fmtCard.modelData.label
+                                        font.pixelSize: 14
+                                        font.weight: Font.DemiBold
+                                        color: MaterialTheme.onSurface
+                                    }
+                                    Label {
+                                        text: fmtCard.modelData.desc
+                                        font.pixelSize: 12
+                                        color: MaterialTheme.onSurfaceVariant
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 22
+                                    height: 22
+                                    radius: 11
+                                    color: fmtCard.active ? MaterialTheme.primary : "transparent"
+                                    border.color: fmtCard.active ? MaterialTheme.primary : MaterialTheme.outline
+                                    border.width: 2
+
+                                    SonaIcon {
+                                        visible: fmtCard.active
+                                        anchors.centerIn: parent
+                                        name: "check"
+                                        size: 12
+                                        color: MaterialTheme.onPrimary
+                                    }
                                 }
                             }
 
                             MouseArea {
+                                id: fmtArea
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: recorderBackend.formatId = fmtCard.modelData.id
                             }
@@ -245,7 +296,12 @@ Popup {
                                 Layout.fillWidth: true
                                 height: 44
                                 radius: 16
-                                color: active ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                                color: active
+                                       ? MaterialTheme.primaryContainer
+                                       : (srArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                                border.color: active ? MaterialTheme.primary : MaterialTheme.cardBorder
+                                border.width: active ? 1.5 : 1
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
                                 Label {
                                     anchors.centerIn: parent
@@ -256,7 +312,9 @@ Popup {
                                 }
 
                                 MouseArea {
+                                    id: srArea
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: recorderBackend.sampleRate = srBtn.modelData.rate
                                 }
@@ -265,6 +323,7 @@ Popup {
                     }
                 }
 
+                // Custom Material 3 Tonal Radio List for Microphone Input (no stock Qt ComboBox)
                 ColumnLayout {
                     visible: recorderBackend.availableInputDevices.length > 0
                     Layout.fillWidth: true
@@ -276,11 +335,198 @@ Popup {
                         color: MaterialTheme.onSurface
                     }
 
-                    ComboBox {
-                        Layout.fillWidth: true
+                    Repeater {
                         model: recorderBackend.availableInputDevices
-                        currentIndex: recorderBackend.selectedDeviceIndex
-                        onActivated: (idx) => recorderBackend.selectedDeviceIndex = idx
+
+                        delegate: Rectangle {
+                            id: micItem
+                            required property int index
+                            required property string modelData
+                            readonly property bool active: recorderBackend.selectedDeviceIndex === index
+                            Layout.fillWidth: true
+                            height: 46
+                            radius: 16
+                            color: active
+                                   ? MaterialTheme.activeCardSurface
+                                   : (micArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                            border.color: active ? MaterialTheme.primary : MaterialTheme.cardBorder
+                            border.width: active ? 1.5 : 1
+                            Behavior on color { ColorAnimation { duration: 140 } }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 12
+                                spacing: 10
+
+                                SonaIcon {
+                                    name: "mic"
+                                    size: 16
+                                    color: micItem.active ? MaterialTheme.primary : MaterialTheme.onSurfaceVariant
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: micItem.modelData
+                                    elide: Text.ElideRight
+                                    font.pixelSize: 13
+                                    font.weight: micItem.active ? Font.DemiBold : Font.Medium
+                                    color: MaterialTheme.onSurface
+                                }
+
+                                Rectangle {
+                                    width: 20
+                                    height: 20
+                                    radius: 10
+                                    color: micItem.active ? MaterialTheme.primary : "transparent"
+                                    border.color: micItem.active ? MaterialTheme.primary : MaterialTheme.outline
+                                    border.width: 2
+
+                                    SonaIcon {
+                                        visible: micItem.active
+                                        anchors.centerIn: parent
+                                        name: "check"
+                                        size: 11
+                                        color: MaterialTheme.onPrimary
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: micArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: recorderBackend.selectedDeviceIndex = micItem.index
+                            }
+                        }
+                    }
+                }
+
+                // Hairline divider before Whisper Model section
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: MaterialTheme.hairline
+                }
+
+                // On-Device Whisper Model Section
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("Whisper Model")
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        color: MaterialTheme.onSurface
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        SonaIcon {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 2
+                            name: "shield-check"
+                            size: 14
+                            color: MaterialTheme.primary
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            lineHeight: 1.35
+                            text: qsTr("Running completely on-device. No audio or transcript data leaves your device.")
+                            font.pixelSize: 12
+                            color: MaterialTheme.onSurfaceVariant
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: whisperSetRow.implicitHeight + 24
+                        radius: 18
+                        color: MaterialTheme.surfaceContainerLow
+                        border.color: MaterialTheme.cardBorder
+                        border.width: 1
+
+                        RowLayout {
+                            id: whisperSetRow
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 12
+
+                            Rectangle {
+                                width: 38
+                                height: 38
+                                radius: 19
+                                color: MaterialTheme.primaryContainer
+
+                                SonaIcon {
+                                    anchors.centerIn: parent
+                                    name: "cpu"
+                                    size: 17
+                                    color: MaterialTheme.onPrimaryContainer
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: whisperTranscriber.hasInstalledModel
+                                          ? MaterialTheme.modelDisplayName(whisperTranscriber.activeModelId)
+                                          : qsTr("Not downloaded")
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    color: MaterialTheme.onSurface
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    text: whisperTranscriber.downloading
+                                          ? qsTr("Downloading… ") + whisperTranscriber.downloadProgress + "%"
+                                          : (whisperTranscriber.hasInstalledModel
+                                             ? qsTr("Local · whisper.cpp")
+                                             : qsTr("Local offline speech-to-text"))
+                                    font.pixelSize: 12
+                                    color: MaterialTheme.onSurfaceVariant
+                                }
+                            }
+
+                            Rectangle {
+                                height: 38
+                                width: switchWhisperLbl.implicitWidth + 24
+                                radius: 19
+                                color: MaterialTheme.primaryContainer
+                                opacity: whisperTranscriber.busy ? 0.55 : 1.0
+                                scale: switchWhisperArea.pressed ? 0.96 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 100 } }
+
+                                Label {
+                                    id: switchWhisperLbl
+                                    anchors.centerIn: parent
+                                    text: whisperTranscriber.hasInstalledModel ? qsTr("Switch") : qsTr("Choose")
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    color: MaterialTheme.onPrimaryContainer
+                                }
+
+                                MouseArea {
+                                    id: switchWhisperArea
+                                    anchors.fill: parent
+                                    enabled: !whisperTranscriber.busy
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.requestWhisperModelSwitch()
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -298,6 +544,8 @@ Popup {
                     Layout.fillWidth: true
                     radius: 18
                     color: MaterialTheme.surfaceContainerLow
+                    border.color: MaterialTheme.cardBorder
+                    border.width: 1
                     implicitHeight: sysCol.implicitHeight + 28
 
                     ColumnLayout {
@@ -328,12 +576,15 @@ Popup {
                                 }
                             }
 
-                            // Material 3 Pill Switch
+                            // Material 3 Outlined Pill Switch
                             Rectangle {
                                 width: 48
                                 height: 28
                                 radius: 14
-                                color: MaterialTheme.followSystemTheme ? MaterialTheme.primary : MaterialTheme.outlineVariant
+                                color: MaterialTheme.followSystemTheme ? MaterialTheme.primary : MaterialTheme.surfaceContainerHigh
+                                border.color: MaterialTheme.followSystemTheme ? MaterialTheme.primary : MaterialTheme.outline
+                                border.width: 1
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
                                 Rectangle {
                                     width: 20
@@ -341,8 +592,8 @@ Popup {
                                     radius: 10
                                     anchors.verticalCenter: parent.verticalCenter
                                     x: MaterialTheme.followSystemTheme ? 24 : 4
-                                    color: MaterialTheme.surface
-                                    Behavior on x { NumberAnimation { duration: 140 } }
+                                    color: MaterialTheme.followSystemTheme ? MaterialTheme.onPrimary : MaterialTheme.onSurfaceVariant
+                                    Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                                 }
 
                                 MouseArea {
@@ -416,9 +667,14 @@ Popup {
                                 required property var modelData
                                 readonly property bool active: !MaterialTheme.followSystemTheme && MaterialTheme.seedId === modelData.id
                                 Layout.fillWidth: true
-                                height: 46
+                                height: 48
                                 radius: 16
-                                color: active ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
+                                color: active
+                                       ? MaterialTheme.activeCardSurface
+                                       : (seedArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                                border.color: active ? MaterialTheme.primary : MaterialTheme.cardBorder
+                                border.width: active ? 1.5 : 1
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -427,24 +683,35 @@ Popup {
                                     spacing: 10
 
                                     Rectangle {
-                                        width: 16
-                                        height: 16
-                                        radius: 8
+                                        width: 18
+                                        height: 18
+                                        radius: 9
                                         color: seedBtn.modelData.swatch
+                                        border.color: "#44FFFFFF"
+                                        border.width: 1.5
                                     }
 
                                     Label {
                                         text: seedBtn.modelData.label
                                         font.pixelSize: 13
                                         font.weight: seedBtn.active ? Font.DemiBold : Font.Medium
-                                        color: seedBtn.active ? MaterialTheme.onPrimaryContainer : MaterialTheme.onSurface
+                                        color: MaterialTheme.onSurface
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
+                                    }
+
+                                    SonaIcon {
+                                        visible: seedBtn.active
+                                        name: "check"
+                                        size: 14
+                                        color: MaterialTheme.primary
                                     }
                                 }
 
                                 MouseArea {
+                                    id: seedArea
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         recorderBackend.followSystemTheme = false
@@ -461,6 +728,8 @@ Popup {
                     Layout.fillWidth: true
                     radius: 18
                     color: MaterialTheme.surfaceContainerLow
+                    border.color: MaterialTheme.cardBorder
+                    border.width: 1
                     implicitHeight: darkRow.implicitHeight + 28
 
                     RowLayout {
@@ -493,7 +762,10 @@ Popup {
                             width: 48
                             height: 28
                             radius: 14
-                            color: MaterialTheme.darkMode ? MaterialTheme.primary : MaterialTheme.outlineVariant
+                            color: MaterialTheme.darkMode ? MaterialTheme.primary : MaterialTheme.surfaceContainerHigh
+                            border.color: MaterialTheme.darkMode ? MaterialTheme.primary : MaterialTheme.outline
+                            border.width: 1
+                            Behavior on color { ColorAnimation { duration: 140 } }
 
                             Rectangle {
                                 width: 20
@@ -501,8 +773,8 @@ Popup {
                                 radius: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 x: MaterialTheme.darkMode ? 24 : 4
-                                color: MaterialTheme.surface
-                                Behavior on x { NumberAnimation { duration: 140 } }
+                                color: MaterialTheme.darkMode ? MaterialTheme.onPrimary : MaterialTheme.onSurfaceVariant
+                                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                             }
 
                             MouseArea {
@@ -519,13 +791,15 @@ Popup {
             }
 
             // ========================
-            // TAB 3: ABOUT (grouped Material 3 list matching reference screenshot)
+            // TAB 3: ABOUT (grouped Material 3 list)
             // ========================
             Rectangle {
                 visible: root.activeTab === "about" && root.aboutSubpage === ""
                 Layout.fillWidth: true
                 radius: MaterialTheme.radiusLarge
                 color: MaterialTheme.surfaceContainerLow
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
                 clip: true
                 implicitHeight: aboutListCol.implicitHeight
 
@@ -550,7 +824,8 @@ Popup {
 
                             Rectangle {
                                 anchors.fill: parent
-                                color: aboutRowMouse.containsMouse ? MaterialTheme.surfaceContainer : "transparent"
+                                color: aboutRowMouse.containsMouse ? MaterialTheme.hoverCardSurface : "transparent"
+                                Behavior on color { ColorAnimation { duration: 120 } }
                             }
 
                             Rectangle {
@@ -559,8 +834,7 @@ Popup {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 height: 1
-                                color: MaterialTheme.outlineVariant
-                                opacity: 0.6
+                                color: MaterialTheme.hairline
                             }
 
                             RowLayout {
@@ -615,6 +889,8 @@ Popup {
                 Layout.fillWidth: true
                 radius: MaterialTheme.radiusLarge
                 color: MaterialTheme.surfaceContainerLow
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
                 implicitHeight: subpageCol.implicitHeight + 36
 
                 ColumnLayout {

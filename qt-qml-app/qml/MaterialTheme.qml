@@ -211,8 +211,96 @@ QtObject {
     }
 })
     readonly property var currentSeed: seedMap[seedId] || seedMap["teal"]
-    readonly property var scheme: darkMode ? currentSeed.dark : currentSeed.light
-    readonly property string seedName: followSystemTheme ? "System Palette" : currentSeed.label
+
+    // Check whether OS SystemPalette.accent is genuinely chromatic (avoids dull grey/black Qt fallbacks)
+    readonly property real systemAccentSat: {
+        const mx = Math.max(systemAccent.r, systemAccent.g, systemAccent.b)
+        const mn = Math.min(systemAccent.r, systemAccent.g, systemAccent.b)
+        const d = mx - mn
+        if (d < 0.001) return 0
+        const l = (mx + mn) * 0.5
+        return l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn)
+    }
+    readonly property bool useDynamicSystemAccent: followSystemTheme && systemAccentSat > 0.14
+
+    function clamp01(v) {
+        return Math.max(0.0, Math.min(1.0, v))
+    }
+
+    function hslColor(hDeg, s, l) {
+        const hue = (((hDeg % 360) + 360) % 360) / 360.0
+        return Qt.hsla(hue, clamp01(s), clamp01(l), 1.0)
+    }
+
+    function buildDynamicScheme(accent, isDark) {
+        const rn = accent.r
+        const gn = accent.g
+        const bn = accent.b
+        const mx = Math.max(rn, gn, bn)
+        const mn = Math.min(rn, gn, bn)
+        const d = mx - mn
+        let h = 190
+        let s = 0.45
+        if (d > 0.0001) {
+            const l = (mx + mn) * 0.5
+            s = l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn)
+            if (mx === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60
+            else if (mx === gn) h = ((bn - rn) / d + 2) * 60
+            else h = ((rn - gn) / d + 4) * 60
+        }
+        const accentSat = Math.max(0.28, Math.min(0.78, s < 0.12 ? 0.38 : s))
+        const neutralSat = Math.max(0.04, Math.min(0.14, accentSat * 0.16))
+
+        if (!isDark) {
+            return {
+                surface: hslColor(h, neutralSat, 0.975),
+                surfaceLow: hslColor(h, neutralSat, 0.945),
+                surfaceContainer: hslColor(h, neutralSat, 0.915),
+                surfaceHigh: hslColor(h, neutralSat, 0.885),
+                surfaceElevated: "#FFFFFF",
+                onSurface: hslColor(h, neutralSat * 1.4, 0.11),
+                onSurfaceVariant: hslColor(h, neutralSat * 1.1, 0.34),
+                outline: hslColor(h, neutralSat, 0.49),
+                outlineVariant: hslColor(h, neutralSat, 0.83),
+                primary: hslColor(h, accentSat, 0.33),
+                onPrimary: "#FFFFFF",
+                primaryContainer: hslColor(h, Math.max(0.30, Math.min(0.72, accentSat * 0.85)), 0.89),
+                onPrimaryContainer: hslColor(h, accentSat, 0.15),
+                secondaryContainer: hslColor(h, Math.max(0.12, Math.min(0.32, accentSat * 0.35)), 0.89),
+                onSecondaryContainer: hslColor(h, Math.max(0.14, Math.min(0.35, accentSat * 0.45)), 0.19),
+                record: "#C62828",
+                onRecord: "#FFFFFF",
+                recordContainer: "#FFDAD6",
+                onRecordContainer: "#410002"
+            }
+        }
+        return {
+            surface: hslColor(h, neutralSat * 1.3, 0.08),
+            surfaceLow: hslColor(h, neutralSat * 1.3, 0.11),
+            surfaceContainer: hslColor(h, neutralSat * 1.3, 0.145),
+            surfaceHigh: hslColor(h, neutralSat * 1.3, 0.185),
+            surfaceElevated: hslColor(h, neutralSat * 1.3, 0.125),
+            onSurface: hslColor(h, neutralSat, 0.91),
+            onSurfaceVariant: hslColor(h, neutralSat, 0.71),
+            outline: hslColor(h, neutralSat, 0.55),
+            outlineVariant: hslColor(h, neutralSat * 1.1, 0.24),
+            primary: hslColor(h, Math.max(0.38, Math.min(0.82, accentSat * 0.92)), 0.74),
+            onPrimary: hslColor(h, accentSat, 0.15),
+            primaryContainer: hslColor(h, Math.max(0.32, Math.min(0.68, accentSat * 0.82)), 0.27),
+            onPrimaryContainer: hslColor(h, Math.max(0.35, Math.min(0.75, accentSat * 0.85)), 0.91),
+            secondaryContainer: hslColor(h, Math.max(0.14, Math.min(0.30, accentSat * 0.35)), 0.22),
+            onSecondaryContainer: hslColor(h, Math.max(0.14, Math.min(0.32, accentSat * 0.38)), 0.88),
+            record: "#EF4444",
+            onRecord: "#FFFFFF",
+            recordContainer: "#5C1414",
+            onRecordContainer: "#FFDAD6"
+        }
+    }
+
+    readonly property var scheme: useDynamicSystemAccent
+        ? buildDynamicScheme(systemAccent, darkMode)
+        : (darkMode ? currentSeed.dark : currentSeed.light)
+    readonly property string seedName: useDynamicSystemAccent ? "System Palette" : currentSeed.label
 
     // Material 3 Tonal Surfaces
     readonly property color surface: scheme.surface
@@ -225,20 +313,11 @@ QtObject {
     readonly property color outline: scheme.outline
     readonly property color outlineVariant: scheme.outlineVariant
 
-    // Primary & Accent Roles (follows QPalette::Accent when followSystemTheme is enabled)
-    readonly property color primary: followSystemTheme
-        ? (darkMode ? Qt.lighter(systemAccent, 1.38) : Qt.darker(systemAccent, 1.08))
-        : scheme.primary
-    readonly property color onPrimary: followSystemTheme
-        ? (darkMode ? Qt.darker(systemAccent, 3.2) : "#FFFFFF")
-        : scheme.onPrimary
-    readonly property color primaryContainer: followSystemTheme
-        ? (darkMode ? Qt.darker(systemAccent, 1.95) : Qt.tint("#FFFFFF", Qt.rgba(systemAccent.r, systemAccent.g, systemAccent.b, 0.18)))
-        : scheme.primaryContainer
-    readonly property color onPrimaryContainer: followSystemTheme
-        ? (darkMode ? Qt.lighter(systemAccent, 1.85) : Qt.darker(systemAccent, 2.3))
-        : scheme.onPrimaryContainer
-
+    // Primary & Accent Roles
+    readonly property color primary: scheme.primary
+    readonly property color onPrimary: scheme.onPrimary
+    readonly property color primaryContainer: scheme.primaryContainer
+    readonly property color onPrimaryContainer: scheme.onPrimaryContainer
     readonly property color secondaryContainer: scheme.secondaryContainer
     readonly property color onSecondaryContainer: scheme.onSecondaryContainer
 
@@ -248,11 +327,25 @@ QtObject {
     readonly property color recordContainer: scheme.recordContainer
     readonly property color onRecordContainer: scheme.onRecordContainer
 
+    // Subtle Material 3 Tints, Hairlines & Shadows (matching web Tailwind opacity tokens)
+    readonly property color activeCardSurface: Qt.rgba(primaryContainer.r, primaryContainer.g, primaryContainer.b, darkMode ? 0.45 : 0.55)
+    readonly property color hoverCardSurface: Qt.rgba(surfaceContainer.r, surfaceContainer.g, surfaceContainer.b, darkMode ? 0.82 : 0.78)
+    readonly property color cardBorder: Qt.rgba(outlineVariant.r, outlineVariant.g, outlineVariant.b, darkMode ? 0.38 : 0.55)
+    readonly property color hairline: Qt.rgba(outlineVariant.r, outlineVariant.g, outlineVariant.b, darkMode ? 0.55 : 0.72)
+    readonly property color shadowSoft: darkMode ? Qt.rgba(0, 0, 0, 0.36) : Qt.rgba(0.06, 0.12, 0.15, 0.08)
+    readonly property color shadowAmbient: darkMode ? Qt.rgba(0, 0, 0, 0.22) : Qt.rgba(0.06, 0.12, 0.15, 0.04)
+
     // Material 3 Shape Scale
     readonly property int radiusSmall: 12
     readonly property int radiusMedium: 16
     readonly property int radiusLarge: 24
     readonly property int radiusExtraLarge: 28
+
+    function modelDisplayName(modelId) {
+        if (modelId === "base") return "Whisper Base"
+        if (modelId === "small") return "Whisper Small"
+        return "Whisper Tiny"
+    }
 
     function formatTimer(ms) {
         const clamped = Math.max(0, Math.floor(ms))

@@ -10,9 +10,11 @@ Popup {
     property string targetTitle: ""
     property string selectedModelId: "tiny"
     property bool liveSetupMode: false
+    property bool settingsSwitchMode: false
 
     function openForRecording(filePath, title) {
         root.liveSetupMode = false
+        root.settingsSwitchMode = false
         root.targetPath = filePath
         root.targetTitle = title
         root.selectedModelId = whisperTranscriber.activeModelId || "tiny"
@@ -21,9 +23,19 @@ Popup {
 
     function openForLiveMode() {
         root.liveSetupMode = true
+        root.settingsSwitchMode = false
         root.targetPath = "__live__"
         root.targetTitle = ""
         root.selectedModelId = whisperTranscriber.hasInstalledModel ? (whisperTranscriber.activeModelId || "tiny") : "tiny"
+        root.open()
+    }
+
+    function openForSettings() {
+        root.liveSetupMode = false
+        root.settingsSwitchMode = true
+        root.targetPath = ""
+        root.targetTitle = ""
+        root.selectedModelId = whisperTranscriber.activeModelId || "tiny"
         root.open()
     }
 
@@ -33,19 +45,32 @@ Popup {
     modal: true
     closePolicy: whisperTranscriber.downloading ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     parent: Overlay.overlay
-    width: compactLayout ? overlayW : Math.min(overlayW - 32, 510)
-    height: Math.min(overlayH * 0.90, whisperCol.implicitHeight + 48)
+    width: compactLayout ? overlayW : Math.min(overlayW - 32, 520)
+    height: Math.min(overlayH * 0.90, whisperCol.implicitHeight + 52)
     x: (overlayW - width) / 2
     y: compactLayout ? (overlayH - height) : ((overlayH - height) / 2)
     padding: 0
 
-    Overlay.modal: Rectangle { color: "#73000000" }
+    Overlay.modal: Rectangle { color: "#66000000" }
 
-    background: Rectangle {
-        radius: MaterialTheme.radiusExtraLarge
-        color: MaterialTheme.surface
-        border.color: MaterialTheme.outlineVariant
-        border.width: root.compactLayout ? 0 : 1
+    background: Item {
+        Rectangle {
+            visible: !root.compactLayout
+            anchors.fill: parent
+            anchors.topMargin: 10
+            anchors.leftMargin: -5
+            anchors.rightMargin: -5
+            anchors.bottomMargin: -12
+            radius: MaterialTheme.radiusExtraLarge + 4
+            color: MaterialTheme.shadowSoft
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: MaterialTheme.radiusExtraLarge
+            color: MaterialTheme.surface
+            border.color: MaterialTheme.cardBorder
+            border.width: root.compactLayout ? 0 : 1
+        }
     }
 
     Connections {
@@ -59,7 +84,7 @@ Popup {
 
     Flickable {
         anchors.fill: parent
-        anchors.margins: 22
+        anchors.margins: 24
         clip: true
         contentWidth: width
         contentHeight: whisperCol.implicitHeight
@@ -86,27 +111,32 @@ Popup {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 3
+                    spacing: 4
                     Label {
                         text: qsTr("On-Device Speech to Text")
                         font.pixelSize: 20
                         font.weight: Font.Bold
+                        font.letterSpacing: -0.3
                         color: MaterialTheme.onSurface
                     }
                     Label {
                         text: root.liveSetupMode
                               ? qsTr("Enable live on-device speech-to-text during recording (Whisper Tiny recommended)")
-                              : (root.targetTitle.length > 0
-                                 ? qsTr("Transcribe \"%1\" offline with Whisper").arg(root.targetTitle)
-                                 : qsTr("Choose a local Whisper model for offline transcription"))
+                              : (root.settingsSwitchMode
+                                 ? qsTr("Choose or switch your local Whisper model for on-device transcription")
+                                 : (root.targetTitle.length > 0
+                                    ? qsTr("Transcribe \"%1\" offline with Whisper").arg(root.targetTitle)
+                                    : qsTr("Choose a local Whisper model for offline transcription")))
                         font.pixelSize: 12
+                        lineHeight: 1.35
                         color: MaterialTheme.onSurfaceVariant
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap
                         Layout.fillWidth: true
                     }
                 }
 
                 Rectangle {
+                    Layout.alignment: Qt.AlignTop
                     width: 38
                     height: 38
                     radius: 19
@@ -136,7 +166,9 @@ Popup {
                 Layout.fillWidth: true
                 radius: 18
                 color: MaterialTheme.primaryContainer
-                implicitHeight: privacyRow.implicitHeight + 24
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
+                implicitHeight: privacyRow.implicitHeight + 26
 
                 RowLayout {
                     id: privacyRow
@@ -194,7 +226,7 @@ Popup {
             // 3 Selectable Model Radio Cards
             Repeater {
                 model: [
-                    { id: "tiny", name: "Whisper Tiny", size: "75 MB", speed: "Fastest", file: "ggml-tiny.bin", desc: qsTr("Lightweight model ideal for quick voice memos and older Android phones."), recommended: false },
+                    { id: "tiny", name: "Whisper Tiny", size: "75 MB", speed: "Fastest", file: "ggml-tiny.bin", desc: qsTr("Lightweight model ideal for live transcription, quick memos, and older Android phones."), recommended: false },
                     { id: "base", name: "Whisper Base", size: "142 MB", speed: "Balanced", file: "ggml-base.bin", desc: qsTr("Best balance of transcription accuracy and offline speed on Debian & Android."), recommended: true },
                     { id: "small", name: "Whisper Small", size: "466 MB", speed: "Accurate", file: "ggml-small.bin", desc: qsTr("High-accuracy multilingual speech recognition for interviews and lectures."), recommended: false }
                 ]
@@ -204,19 +236,23 @@ Popup {
                     required property var modelData
                     readonly property bool selected: root.selectedModelId === modelData.id
                     readonly property bool installed: whisperTranscriber.isModelInstalled(modelData.id)
+                    readonly property bool isRecommended: root.liveSetupMode ? (modelData.id === "tiny") : modelData.recommended
 
                     Layout.fillWidth: true
-                    implicitHeight: mCardRow.implicitHeight + 24
+                    implicitHeight: mCardRow.implicitHeight + 26
                     radius: 18
-                    color: selected ? MaterialTheme.primaryContainer : MaterialTheme.surfaceContainerLow
-                    border.color: selected ? MaterialTheme.primary : "transparent"
-                    border.width: selected ? 1.5 : 0
+                    color: selected
+                           ? MaterialTheme.activeCardSurface
+                           : (mCardArea.containsMouse ? MaterialTheme.hoverCardSurface : MaterialTheme.surfaceContainerLow)
+                    border.color: selected ? MaterialTheme.primary : MaterialTheme.cardBorder
+                    border.width: selected ? 1.5 : 1
                     opacity: whisperTranscriber.downloading ? 0.65 : 1.0
+                    Behavior on color { ColorAnimation { duration: 140 } }
 
                     RowLayout {
                         id: mCardRow
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.margins: 13
                         spacing: 12
 
                         Rectangle {
@@ -262,6 +298,7 @@ Popup {
                             Label {
                                 text: modelCard.modelData.desc
                                 font.pixelSize: 12
+                                lineHeight: 1.35
                                 color: MaterialTheme.onSurfaceVariant
                                 wrapMode: Text.Wrap
                                 Layout.fillWidth: true
@@ -276,7 +313,7 @@ Popup {
                                     color: MaterialTheme.onSurfaceVariant
                                 }
                                 Label {
-                                    visible: modelCard.installed || modelCard.modelData.recommended
+                                    visible: modelCard.installed || modelCard.isRecommended
                                     text: modelCard.installed ? qsTr("· Installed locally") : qsTr("· Recommended")
                                     font.pixelSize: 11
                                     font.weight: Font.DemiBold
@@ -287,7 +324,9 @@ Popup {
                     }
 
                     MouseArea {
+                        id: mCardArea
                         anchors.fill: parent
+                        hoverEnabled: true
                         enabled: !whisperTranscriber.downloading
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.selectedModelId = modelCard.modelData.id
@@ -301,6 +340,8 @@ Popup {
                 Layout.fillWidth: true
                 radius: 16
                 color: MaterialTheme.surfaceContainerLow
+                border.color: MaterialTheme.cardBorder
+                border.width: 1
                 implicitHeight: dlCol.implicitHeight + 24
 
                 ColumnLayout {
@@ -384,6 +425,8 @@ Popup {
                     radius: 22
                     color: MaterialTheme.primary
                     opacity: whisperTranscriber.downloading ? 0.65 : 1.0
+                    scale: wConfirmArea.pressed ? 0.97 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
 
                     RowLayout {
                         id: wConfirmRow
@@ -403,9 +446,13 @@ Popup {
                                     return qsTr("Downloading… ") + whisperTranscriber.downloadProgress + "%"
                                 }
                                 if (whisperTranscriber.isModelInstalled(root.selectedModelId)) {
-                                    return root.liveSetupMode ? qsTr("Enable Live Transcript") : qsTr("Transcribe now")
+                                    if (root.liveSetupMode) return qsTr("Enable Live Transcript")
+                                    if (root.settingsSwitchMode) return qsTr("Switch to ") + MaterialTheme.modelDisplayName(root.selectedModelId)
+                                    return qsTr("Transcribe now")
                                 }
-                                return root.liveSetupMode ? qsTr("Download & Enable") : qsTr("Download & Transcribe")
+                                if (root.liveSetupMode) return qsTr("Download & Enable")
+                                if (root.settingsSwitchMode) return qsTr("Download & Switch")
+                                return qsTr("Download & Transcribe")
                             }
                             font.pixelSize: 13
                             font.weight: Font.DemiBold
@@ -414,6 +461,7 @@ Popup {
                     }
 
                     MouseArea {
+                        id: wConfirmArea
                         anchors.fill: parent
                         enabled: !whisperTranscriber.downloading
                         cursorShape: Qt.PointingHandCursor

@@ -71,7 +71,7 @@ export default function App() {
     return installed[0] ?? null;
   });
   const [whisperModalTarget, setWhisperModalTarget] = useState<RecordingItem | null>(null);
-  const [whisperModalMode, setWhisperModalMode] = useState<'transcribe' | 'live-setup' | null>(null);
+  const [whisperModalMode, setWhisperModalMode] = useState<'transcribe' | 'live-setup' | 'settings' | null>(null);
   const [downloadingWhisperModel, setDownloadingWhisperModel] = useState<WhisperModelId | null>(null);
   const [whisperDownloadProgress, setWhisperDownloadProgress] = useState(0);
   const [whisperDownloadStatus, setWhisperDownloadStatus] = useState<string | null>(null);
@@ -517,6 +517,12 @@ export default function App() {
     setWhisperModalMode('transcribe');
   }, []);
 
+  const handleOpenSettingsWhisperSwitch = useCallback(() => {
+    setWhisperDownloadError(null);
+    setWhisperModalTarget(null);
+    setWhisperModalMode('settings');
+  }, []);
+
   const handleConfirmWhisperModel = useCallback(
     async (modelId: WhisperModelId) => {
       const target = whisperModalTarget;
@@ -712,12 +718,16 @@ export default function App() {
         isDark={isDark}
         followSystemTheme={followSystemTheme}
         systemAccentHex={systemAccentHex}
+        activeWhisperModel={activeWhisperModel}
+        installedWhisperModels={installedWhisperModels}
+        suppressEscape={whisperModalMode !== null}
         onChangeFormat={setFormat}
         onChangeSampleRate={setSampleRate}
         onChangeInputMode={setInputMode}
         onChangeSeedId={handleManualSeedChange}
         onToggleDark={handleManualToggleDark}
         onToggleFollowSystemTheme={handleToggleFollowSystemTheme}
+        onOpenWhisperModelSwitch={handleOpenSettingsWhisperSwitch}
         onOpenQtCode={() => setDestination('qt-code')}
         onOpenBuildGuide={() => setDestination('build-guide')}
         onExportZip={handleExportZip}
