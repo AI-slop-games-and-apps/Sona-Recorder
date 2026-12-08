@@ -278,6 +278,16 @@ Item {
                 ctx.moveTo(17.5, 9); ctx.lineTo(21, 9)
                 ctx.moveTo(17.5, 15); ctx.lineTo(21, 15)
                 ctx.stroke()
+            } else if (n === "captions") {
+                ctx.beginPath()
+                ctx.roundedRect(3, 5, 18, 14, 2.5, 2.5)
+                ctx.stroke()
+                ctx.beginPath()
+                ctx.moveTo(7, 13); ctx.lineTo(11, 13)
+                ctx.moveTo(14, 13); ctx.lineTo(17, 13)
+                ctx.moveTo(7, 16); ctx.lineTo(9.5, 16)
+                ctx.moveTo(12.5, 16); ctx.lineTo(17, 16)
+                ctx.stroke()
             }
         }
     }

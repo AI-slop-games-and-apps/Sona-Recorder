@@ -443,7 +443,9 @@ export function RecordingCard({
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--m3-on-surface-variant)]">
                   <ShieldCheck className="h-3.5 w-3.5 text-[var(--m3-primary)] shrink-0" aria-hidden="true" />
                   <span>
-                    Transcript · {WHISPER_MODELS[item.transcript.modelId].name} (On-device)
+                    {item.transcript.isLiveDraft
+                      ? `Live draft · ${WHISPER_MODELS[item.transcript.modelId].name} (Refining…)`
+                      : `Transcript · ${WHISPER_MODELS[item.transcript.modelId].name} (On-device)`}
                   </span>
                 </span>
 

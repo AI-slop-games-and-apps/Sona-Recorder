@@ -2,8 +2,10 @@
 
 #include <QDir>
 #include <QFile>
+#include <QMutexLocker>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStringList>
@@ -11,6 +13,8 @@
 #include <QThread>
 #include <QUrl>
 #include <QtEndian>
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 #ifdef SONA_HAS_WHISPER
@@ -81,13 +85,32 @@ bool decodeWavTo16kMonoFloat(const QString &wavPath, std::vector<float> &outPcm)
     return true;
 }
 
+QString normalizeWordForOverlap(const QString &word)
+{
+    QString out = word.toLower();
+    static const QRegularExpression edgePunct(QStringLiteral("^[^a-z0-9]+|[^a-z0-9]+$"));
+    out.remove(edgePunct);
+    return out;
+}
+
 } // namespace
 
 WhisperTranscriber::WhisperTranscriber(QObject *parent)
     : QObject(parent)
 {
     QDir().mkpath(modelsDirectory());
-    m_activeModelId = QSettings().value(QStringLiteral("whisper/activeModel"), m_activeModelId).toString();
+    QSettings settings;
+    m_activeModelId = settings.value(QStringLiteral("whisper/activeModel"), m_activeModelId).toString();
+    m_liveEnabled = hasInstalledModel() && settings.value(QStringLiteral("whisper/liveEnabled"), false).toBool();
+
+    m_liveTimer.setInterval(2500);
+    connect(&m_liveTimer, &QTimer::timeout, this, &WhisperTranscriber::triggerLiveWindowPass);
+}
+
+WhisperTranscriber::~WhisperTranscriber()
+{
+    stopLiveSession();
+    releaseLiveContext();
 }
 
 QString WhisperTranscriber::modelsDirectory() const
@@ -126,6 +149,280 @@ void WhisperTranscriber::setActiveModelId(const QString &modelId)
     emit activeModelIdChanged();
 }
 
+void WhisperTranscriber::setLiveEnabled(bool enabled)
+{
+    const bool next = enabled && hasInstalledModel();
+    if (m_liveEnabled == next) return;
+    m_liveEnabled = next;
+    QSettings().setValue(QStringLiteral("whisper/liveEnabled"), m_liveEnabled);
+    emit liveEnabledChanged();
+}
+
+QString WhisperTranscriber::cleanLiveText(const QString &rawText)
+{
+    QString text = rawText;
+    static const QRegularExpression bracketNoise(
+        QStringLiteral("\\[(?:BLANK_AUDIO|NO_SPEECH|MUSIC|SILENCE|APPLAUSE|INAUDIBLE)\\]"),
+        QRegularExpression::CaseInsensitiveOption
+    );
+    static const QRegularExpression parenNoise(
+        QStringLiteral("\\((?:silence|music|blank audio|inaudible|background noise)\\)"),
+        QRegularExpression::CaseInsensitiveOption
+    );
+    static const QRegularExpression multiSpace(QStringLiteral("\\s+"));
+    text.remove(bracketNoise);
+    text.remove(parenNoise);
+    text.replace(multiSpace, QStringLiteral(" "));
+    return text.trimmed();
+}
+
+QString WhisperTranscriber::mergeLiveWindowText(const QString &previousText, const QString &windowText)
+{
+    const QString prev = previousText.trimmed();
+    const QString next = cleanLiveText(windowText);
+    if (next.isEmpty()) return prev;
+    if (prev.isEmpty()) return next;
+
+    if (prev.endsWith(next, Qt::CaseInsensitive))
+        return prev;
+    if (next.startsWith(prev, Qt::CaseInsensitive))
+        return next;
+
+    const QStringList prevWords = prev.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const QStringList nextWords = next.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const int maxOverlap = qMin(16, qMin(prevWords.size(), nextWords.size()));
+
+    for (int overlap = maxOverlap; overlap >= 1; --overlap) {
+        bool matches = true;
+        for (int i = 0; i < overlap; ++i) {
+            const QString a = normalizeWordForOverlap(prevWords.at(prevWords.size() - overlap + i));
+            const QString b = normalizeWordForOverlap(nextWords.at(i));
+            if (a.isEmpty() || b.isEmpty() || a != b) {
+                matches = false;
+                break;
+            }
+        }
+        if (matches) {
+            const QStringList tail = nextWords.mid(overlap);
+            if (tail.isEmpty())
+                return prev;
+            return (prev + QLatin1Char(' ') + tail.join(QLatin1Char(' '))).trimmed();
+        }
+    }
+
+    return (prev + QLatin1Char(' ') + next).trimmed();
+}
+
+void WhisperTranscriber::startLiveSession(const QString &modelId)
+{
+    const QString chosenModel = !modelId.isEmpty() && isModelInstalled(modelId)
+                                    ? modelId
+                                    : (isModelInstalled(m_activeModelId)
+                                           ? m_activeModelId
+                                           : (isModelInstalled(QStringLiteral("tiny"))
+                                                  ? QStringLiteral("tiny")
+                                                  : (isModelInstalled(QStringLiteral("base"))
+                                                         ? QStringLiteral("base")
+                                                         : QStringLiteral("small"))));
+    m_liveSessionId.fetch_add(1);
+    {
+        QMutexLocker lock(&m_liveBufferMutex);
+        m_livePcm16k.clear();
+        m_liveTotalSamplesFed = 0;
+        m_liveLastProcessedSamples = 0;
+    }
+
+    m_liveModelId = chosenModel;
+    m_liveActive = true;
+    m_livePaused = false;
+    m_liveUpdating = false;
+    m_liveTranscript.clear();
+    m_liveStatus = QStringLiteral("Listening locally…");
+    emit liveTranscriptChanged();
+    emit liveStateChanged();
+
+    m_liveTimer.start();
+}
+
+void WhisperTranscriber::stopLiveSession()
+{
+    m_liveTimer.stop();
+    m_liveSessionId.fetch_add(1);
+    {
+        QMutexLocker lock(&m_liveBufferMutex);
+        m_livePcm16k.clear();
+        m_liveTotalSamplesFed = 0;
+        m_liveLastProcessedSamples = 0;
+    }
+
+    m_liveActive = false;
+    m_livePaused = false;
+    m_liveUpdating = false;
+    m_liveTranscript.clear();
+    m_liveStatus.clear();
+    emit liveTranscriptChanged();
+    emit liveStateChanged();
+}
+
+void WhisperTranscriber::setLivePaused(bool paused)
+{
+    if (!m_liveActive || m_livePaused == paused)
+        return;
+    m_livePaused = paused;
+    m_liveStatus = paused ? QStringLiteral("Paused") : QStringLiteral("Listening locally…");
+    emit liveStateChanged();
+}
+
+void WhisperTranscriber::feedLivePcm(const float *samples, int count, int sampleRate)
+{
+    if (!m_liveActive || m_livePaused || !samples || count <= 0 || sampleRate <= 0)
+        return;
+
+    QMutexLocker lock(&m_liveBufferMutex);
+    if (sampleRate == 16000) {
+        m_livePcm16k.insert(m_livePcm16k.end(), samples, samples + count);
+        m_liveTotalSamplesFed += count;
+    } else {
+        const double ratio = static_cast<double>(sampleRate) / 16000.0;
+        const int outCount = qMax(1, static_cast<int>(static_cast<double>(count) / ratio));
+        const size_t oldSize = m_livePcm16k.size();
+        m_livePcm16k.resize(oldSize + static_cast<size_t>(outCount));
+        for (int i = 0; i < outCount; ++i) {
+            const double srcIdx = static_cast<double>(i) * ratio;
+            const int i0 = qBound(0, static_cast<int>(srcIdx), count - 1);
+            const int i1 = qBound(0, i0 + 1, count - 1);
+            const float frac = static_cast<float>(srcIdx - i0);
+            m_livePcm16k[oldSize + static_cast<size_t>(i)] = samples[i0] * (1.0f - frac) + samples[i1] * frac;
+        }
+        m_liveTotalSamplesFed += outCount;
+    }
+
+    // Keep trailing 12 seconds of 16 kHz PCM in ring buffer
+    constexpr size_t kMaxWindowSamples = 16000 * 12;
+    if (m_livePcm16k.size() > kMaxWindowSamples) {
+        const size_t excess = m_livePcm16k.size() - kMaxWindowSamples;
+        m_livePcm16k.erase(m_livePcm16k.begin(), m_livePcm16k.begin() + static_cast<std::ptrdiff_t>(excess));
+    }
+}
+
+void WhisperTranscriber::triggerLiveWindowPass()
+{
+    if (!m_liveActive || m_livePaused || m_liveWorkerRunning.load())
+        return;
+
+    std::vector<float> windowCopy;
+    qint64 currentTotal = 0;
+    {
+        QMutexLocker lock(&m_liveBufferMutex);
+        if (m_livePcm16k.size() < 16000) // need >= 1s audio
+            return;
+        if (m_liveTotalSamplesFed - m_liveLastProcessedSamples < 24000) // >= 1.5s new speech
+            return;
+        windowCopy = m_livePcm16k;
+        currentTotal = m_liveTotalSamplesFed;
+        m_liveLastProcessedSamples = currentTotal;
+    }
+
+    // Lightweight VAD energy gate
+    double sumSq = 0.0;
+    for (float s : windowCopy) {
+        sumSq += static_cast<double>(s) * static_cast<double>(s);
+    }
+    const double rms = std::sqrt(sumSq / static_cast<double>(windowCopy.size()));
+    const double db = (rms <= 1e-5) ? -60.0 : 20.0 * std::log10(rms);
+    if (db < -50.0)
+        return;
+
+    const QString modelFile = modelPath(m_liveModelId);
+    if (!QFile::exists(modelFile))
+        return;
+
+    const int sessionId = m_liveSessionId.load();
+    m_liveWorkerRunning.store(true);
+    m_liveUpdating = true;
+    m_liveStatus = QStringLiteral("Updating…");
+    emit liveStateChanged();
+
+    QThread *worker = QThread::create([this, windowCopy = std::move(windowCopy), modelFile, sessionId]() {
+        QString chunkText;
+#ifdef SONA_HAS_WHISPER
+        QMutexLocker ctxLock(&m_liveCtxMutex);
+        if (!m_liveCtx || m_liveCtxModelPath != modelFile) {
+            if (m_liveCtx) {
+                whisper_free(m_liveCtx);
+                m_liveCtx = nullptr;
+            }
+            whisper_context_params cparams = whisper_context_default_params();
+            m_liveCtx = whisper_init_from_file_with_params(modelFile.toUtf8().constData(), cparams);
+            m_liveCtxModelPath = m_liveCtx ? modelFile : QString();
+        }
+        if (m_liveCtx && m_liveSessionId.load() == sessionId) {
+            whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+            params.language = "auto";
+            params.print_progress = false;
+            params.print_realtime = false;
+            params.print_timestamps = false;
+            params.single_segment = false;
+            params.no_context = true;
+            params.n_threads = qMax(1, qMin(4, QThread::idealThreadCount()));
+
+            if (whisper_full(m_liveCtx, params, windowCopy.data(), static_cast<int>(windowCopy.size())) == 0) {
+                const int nSegments = whisper_full_n_segments(m_liveCtx);
+                QStringList parts;
+                for (int i = 0; i < nSegments; ++i) {
+                    const char *seg = whisper_full_get_segment_text(m_liveCtx, i);
+                    const QString cleaned = cleanLiveText(QString::fromUtf8(seg ? seg : ""));
+                    if (!cleaned.isEmpty())
+                        parts.append(cleaned);
+                }
+                chunkText = parts.join(QLatin1Char(' '));
+            }
+        }
+#else
+        Q_UNUSED(windowCopy);
+        Q_UNUSED(modelFile);
+#endif
+        QMetaObject::invokeMethod(this, [this, chunkText, sessionId]() {
+            m_liveWorkerRunning.store(false);
+            if (m_liveSessionId.load() != sessionId || !m_liveActive)
+                return;
+            if (!chunkText.isEmpty()) {
+                m_liveTranscript = mergeLiveWindowText(m_liveTranscript, chunkText);
+                emit liveTranscriptChanged();
+            }
+            m_liveUpdating = false;
+            m_liveStatus = m_livePaused ? QStringLiteral("Paused") : QStringLiteral("Listening locally…");
+            emit liveStateChanged();
+        }, Qt::QueuedConnection);
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
+}
+
+void WhisperTranscriber::releaseLiveContext()
+{
+#ifdef SONA_HAS_WHISPER
+    QMutexLocker ctxLock(&m_liveCtxMutex);
+    if (m_liveCtx) {
+        whisper_free(m_liveCtx);
+        m_liveCtx = nullptr;
+    }
+    m_liveCtxModelPath.clear();
+#endif
+}
+
+void WhisperTranscriber::saveDraftTranscript(const QString &audioFilePath, const QString &draftText, const QString &modelId)
+{
+    const QString cleaned = cleanLiveText(draftText);
+    if (audioFilePath.isEmpty() || cleaned.isEmpty())
+        return;
+
+    m_transcripts.insert(audioFilePath, cleaned);
+    m_transcriptModels.insert(audioFilePath, modelId);
+    m_transcriptRevision++;
+    emit transcriptsChanged();
+}
+
 QString WhisperTranscriber::transcriptFor(const QString &audioFilePath) const
 {
     if (audioFilePath.isEmpty())
@@ -162,9 +459,13 @@ QString WhisperTranscriber::transcriptModelFor(const QString &audioFilePath) con
 void WhisperTranscriber::downloadAndTranscribe(const QString &modelId, const QString &audioFilePath)
 {
     setActiveModelId(modelId);
+    const bool enableLiveAfter = (audioFilePath == QStringLiteral("__live__"));
     if (isModelInstalled(modelId)) {
-        if (!audioFilePath.isEmpty())
+        if (enableLiveAfter) {
+            setLiveEnabled(true);
+        } else if (!audioFilePath.isEmpty()) {
             transcribeFile(audioFilePath, modelId);
+        }
         return;
     }
 
@@ -177,7 +478,7 @@ void WhisperTranscriber::downloadAndTranscribe(const QString &modelId, const QSt
     m_busy = true;
     m_downloading = true;
     m_downloadProgress = 0;
-    m_transcribingPath = audioFilePath;
+    m_transcribingPath = enableLiveAfter ? QString() : audioFilePath;
     m_statusMessage = QStringLiteral("Downloading ggml-%1.bin...").arg(modelId);
     emit busyChanged();
     emit downloadProgressChanged();
@@ -190,7 +491,7 @@ void WhisperTranscriber::downloadAndTranscribe(const QString &modelId, const QSt
         }
     });
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, modelId, audioFilePath]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, modelId, audioFilePath, enableLiveAfter]() {
         reply->deleteLater();
         m_downloading = false;
         if (reply->error() == QNetworkReply::NoError) {
@@ -201,7 +502,9 @@ void WhisperTranscriber::downloadAndTranscribe(const QString &modelId, const QSt
                 m_downloadProgress = 100;
                 emit downloadProgressChanged();
                 emit installedModelsChanged();
-                if (!audioFilePath.isEmpty()) {
+                if (enableLiveAfter) {
+                    setLiveEnabled(true);
+                } else if (!audioFilePath.isEmpty()) {
                     transcribeFile(audioFilePath, modelId);
                     return;
                 }

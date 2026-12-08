@@ -34,6 +34,14 @@ ApplicationWindow {
             MaterialTheme.followSystemTheme = recorderBackend.followSystemTheme
             MaterialTheme.manualDarkMode = recorderBackend.manualDarkMode
         }
+        function onRecordingSaved(filePath, usedLiveTranscript) {
+            if (usedLiveTranscript && filePath.length > 0) {
+                window.currentTab = 1
+                if (whisperTranscriber.hasInstalledModel) {
+                    whisperTranscriber.transcribeFile(filePath, whisperTranscriber.activeModelId)
+                }
+            }
+        }
     }
 
     // Material 3 Sticky Header (matches web TopBar.tsx)
@@ -361,10 +369,101 @@ ApplicationWindow {
                                 }
                             }
 
+                            // Opt-in Live Transcript Toggle
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.topMargin: 2
+                                radius: 18
+                                color: MaterialTheme.surface
+                                implicitHeight: liveToggleRow.implicitHeight + 18
+
+                                RowLayout {
+                                    id: liveToggleRow
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    anchors.topMargin: 9
+                                    anchors.bottomMargin: 9
+                                    spacing: 12
+
+                                    Rectangle {
+                                        width: 34
+                                        height: 34
+                                        radius: 17
+                                        color: whisperTranscriber.liveEnabled
+                                               ? MaterialTheme.primaryContainer
+                                               : MaterialTheme.surfaceContainer
+
+                                        SonaIcon {
+                                            anchors.centerIn: parent
+                                            name: "captions"
+                                            size: 16
+                                            color: whisperTranscriber.liveEnabled
+                                                   ? MaterialTheme.onPrimaryContainer
+                                                   : MaterialTheme.onSurfaceVariant
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Label {
+                                            text: qsTr("Live transcript")
+                                            font.pixelSize: 14
+                                            font.weight: Font.DemiBold
+                                            color: MaterialTheme.onSurface
+                                        }
+                                        Label {
+                                            text: whisperTranscriber.liveEnabled
+                                                  ? (qsTr("Whisper (%1) · On-device · Refines on save").arg(whisperTranscriber.activeModelId))
+                                                  : qsTr("Opt-in · 100% local speech-to-text while recording")
+                                            font.pixelSize: 11
+                                            color: MaterialTheme.onSurfaceVariant
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+
+                                    // Material 3 Switch Pill
+                                    Rectangle {
+                                        width: 48
+                                        height: 28
+                                        radius: 14
+                                        color: whisperTranscriber.liveEnabled ? MaterialTheme.primary : MaterialTheme.surfaceContainerHigh
+                                        border.color: whisperTranscriber.liveEnabled ? MaterialTheme.primary : MaterialTheme.outline
+                                        border.width: whisperTranscriber.liveEnabled ? 0 : 1
+
+                                        Rectangle {
+                                            width: 20
+                                            height: 20
+                                            radius: 10
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: whisperTranscriber.liveEnabled ? (parent.width - width - 4) : 4
+                                            color: whisperTranscriber.liveEnabled ? MaterialTheme.onPrimary : MaterialTheme.outline
+                                            Behavior on x { NumberAnimation { duration: 140 } }
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                if (whisperTranscriber.liveEnabled) {
+                                                    whisperTranscriber.liveEnabled = false
+                                                } else if (whisperTranscriber.hasInstalledModel) {
+                                                    whisperTranscriber.liveEnabled = true
+                                                } else {
+                                                    whisperModal.openForLiveMode()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             // Ergonomic Material 3 Thumb-Zone Controls Dock
                             Item {
                                 Layout.fillWidth: true
-                                Layout.topMargin: 8
+                                Layout.topMargin: 6
                                 implicitHeight: (recorderBackend.recording || recorderBackend.paused)
                                                 ? activeControlsFlow.implicitHeight
                                                 : 64
@@ -545,6 +644,82 @@ ApplicationWindow {
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: recorderBackend.addMarker("")
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Live Transcript Panel shown below buttons during recording
+                            Rectangle {
+                                visible: (recorderBackend.recording || recorderBackend.paused) && whisperTranscriber.liveEnabled
+                                Layout.fillWidth: true
+                                Layout.topMargin: 4
+                                radius: 18
+                                color: MaterialTheme.surface
+                                implicitHeight: liveTranscriptCol.implicitHeight + 28
+
+                                ColumnLayout {
+                                    id: liveTranscriptCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 14
+                                    spacing: 8
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        SonaIcon {
+                                            name: "shield-check"
+                                            size: 14
+                                            color: MaterialTheme.primary
+                                        }
+
+                                        Label {
+                                            text: qsTr("Live Transcript") + " · " + whisperTranscriber.activeModelId.toUpperCase()
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            color: MaterialTheme.onSurface
+                                            Layout.fillWidth: true
+                                        }
+
+                                        Label {
+                                            text: whisperTranscriber.liveStatus.length > 0
+                                                  ? whisperTranscriber.liveStatus
+                                                  : (recorderBackend.paused ? qsTr("Paused") : qsTr("Listening locally…"))
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                            color: recorderBackend.paused ? MaterialTheme.onSurfaceVariant : MaterialTheme.primary
+                                        }
+                                    }
+
+                                    Flickable {
+                                        id: liveTextScroll
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: Math.min(132, Math.max(46, liveBodyLabel.implicitHeight + 6))
+                                        clip: true
+                                        contentWidth: width
+                                        contentHeight: liveBodyLabel.implicitHeight
+                                        boundsBehavior: Flickable.StopAtBounds
+
+                                        Label {
+                                            id: liveBodyLabel
+                                            width: liveTextScroll.width
+                                            wrapMode: Text.Wrap
+                                            lineHeight: 1.4
+                                            font.pixelSize: whisperTranscriber.liveTranscript.length > 0 ? 13 : 12
+                                            color: whisperTranscriber.liveTranscript.length > 0
+                                                   ? MaterialTheme.onSurface
+                                                   : MaterialTheme.onSurfaceVariant
+                                            text: whisperTranscriber.liveTranscript.length > 0
+                                                  ? whisperTranscriber.liveTranscript
+                                                  : qsTr("Listening to your voice feed locally… words appear every few seconds and a final full-audio pass will refine the text in Library when you stop.")
+                                            onImplicitHeightChanged: {
+                                                if (liveTextScroll.contentHeight > liveTextScroll.height) {
+                                                    liveTextScroll.contentY = liveTextScroll.contentHeight - liveTextScroll.height
+                                                }
+                                            }
                                         }
                                     }
                                 }

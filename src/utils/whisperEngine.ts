@@ -2,6 +2,7 @@ import {
   type RecordingTranscript,
   type WhisperModelId,
   type WhisperRawOutput,
+  cleanLiveWhisperText,
   parseWhisperOutputToTranscript,
   resampleTo16kMono,
 } from './whisperLogic';
@@ -16,7 +17,7 @@ export interface WhisperProgressEvent {
 }
 
 interface WorkerOutMessage {
-  type: 'progress' | 'loaded' | 'result' | 'error';
+  type: 'progress' | 'loaded' | 'result' | 'live-result' | 'error';
   requestId: number;
   phase?: 'download' | 'transcribe';
   modelId?: WhisperModelId;
@@ -25,6 +26,7 @@ interface WorkerOutMessage {
   totalBytes?: number;
   statusText?: string;
   output?: WhisperRawOutput | WhisperRawOutput[];
+  text?: string;
   processingMs?: number;
   message?: string;
 }
@@ -180,3 +182,37 @@ export async function transcribeRecordingInBrowser(
     response.processingMs ?? 1000
   );
 }
+
+/**
+ * Feeds a live mono PCM window copy into the local Whisper Web Worker without interrupting
+ * active microphone recording.
+ */
+export async function transcribeLivePcmInBrowser(
+  monoSamples: Float32Array,
+  sourceSampleRate: number,
+  modelId: WhisperModelId
+): Promise<{ text: string; processingMs: number }> {
+  if (monoSamples.length === 0 || sourceSampleRate <= 0) {
+    return { text: '', processingMs: 0 };
+  }
+
+  const samples16k = resampleTo16kMono([monoSamples], sourceSampleRate, 16000);
+  if (samples16k.length < 4000) {
+    return { text: '', processingMs: 0 };
+  }
+
+  const response = await sendWorkerRequest(
+    {
+      type: 'transcribe-live',
+      modelId,
+      audio: samples16k,
+    },
+    [samples16k.buffer]
+  );
+
+  return {
+    text: cleanLiveWhisperText(response.text ?? ''),
+    processingMs: response.processingMs ?? 0,
+  };
+}
+

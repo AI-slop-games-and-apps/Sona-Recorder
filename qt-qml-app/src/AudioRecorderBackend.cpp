@@ -1,5 +1,6 @@
 #include "AudioRecorderBackend.h"
 #include "RecordingModel.h"
+#include "WhisperTranscriber.h"
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -14,8 +15,11 @@
 #endif
 #include <QSettings>
 #include <QStandardPaths>
+#include <QtEndian>
 #include <QtMath>
 #include <cmath>
+#include <cstring>
+#include <vector>
 
 AudioRecorderBackend::AudioRecorderBackend(RecordingModel *model, QObject *parent)
     : QObject(parent)
@@ -51,10 +55,13 @@ AudioRecorderBackend::AudioRecorderBackend(RecordingModel *model, QObject *paren
             m_currentDb = -60;
             emit levelChanged();
 
-            if (m_discardRequested && !m_currentOutputPath.isEmpty()) {
-                QFile::remove(m_currentOutputPath);
-            } else if (!m_currentOutputPath.isEmpty() && QFileInfo::exists(m_currentOutputPath)) {
+            const QString finishedPath = m_currentOutputPath;
+            const bool discarded = m_discardRequested;
+            if (discarded && !finishedPath.isEmpty()) {
+                QFile::remove(finishedPath);
+            } else if (!finishedPath.isEmpty() && QFileInfo::exists(finishedPath)) {
                 m_model->scanDirectory(m_storageDir);
+                emit recordingSaved(finishedPath, false);
             }
             m_discardRequested = false;
             m_currentOutputPath.clear();
@@ -83,7 +90,7 @@ AudioRecorderBackend::AudioRecorderBackend(RecordingModel *model, QObject *paren
 
     m_meterTimer.setInterval(65);
     connect(&m_meterTimer, &QTimer::timeout, this, [this]() {
-        if (!isRecording() || isPaused())
+        if (!isRecording() || isPaused() || m_liveModeActive)
             return;
         const qreal t = static_cast<qreal>(m_elapsedMs) / 1000.0;
         m_currentLevel = qBound(0.08, 0.25 + 0.55 * qAbs(qSin(t * 4.2)) * (0.6 + 0.4 * qSin(t * 1.7)), 0.96);
@@ -95,14 +102,21 @@ AudioRecorderBackend::AudioRecorderBackend(RecordingModel *model, QObject *paren
     m_model->scanDirectory(m_storageDir);
 }
 
+void AudioRecorderBackend::setWhisperTranscriber(WhisperTranscriber *transcriber)
+{
+    m_transcriber = transcriber;
+}
+
 bool AudioRecorderBackend::isRecording() const
 {
-    return m_recorder.recorderState() == QMediaRecorder::RecordingState;
+    return (m_liveModeActive && !m_livePaused)
+        || m_recorder.recorderState() == QMediaRecorder::RecordingState;
 }
 
 bool AudioRecorderBackend::isPaused() const
 {
-    return m_recorder.recorderState() == QMediaRecorder::PausedState;
+    return (m_liveModeActive && m_livePaused)
+        || m_recorder.recorderState() == QMediaRecorder::PausedState;
 }
 
 bool AudioRecorderBackend::isPlaying() const
@@ -248,13 +262,41 @@ void AudioRecorderBackend::configureRecorderFormat()
     m_recorder.setQuality(QMediaRecorder::HighQuality);
 }
 
-QString AudioRecorderBackend::buildOutputFilePath() const
+QString AudioRecorderBackend::buildOutputFilePath(bool forceWav) const
 {
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
-    const QString ext = (m_formatId == QStringLiteral("opus"))
-                            ? QStringLiteral("ogg")
-                            : (m_formatId == QStringLiteral("m4a") ? QStringLiteral("m4a") : QStringLiteral("wav"));
+    const QString ext = forceWav
+                            ? QStringLiteral("wav")
+                            : ((m_formatId == QStringLiteral("opus"))
+                                   ? QStringLiteral("ogg")
+                                   : (m_formatId == QStringLiteral("m4a") ? QStringLiteral("m4a") : QStringLiteral("wav")));
     return m_storageDir + QStringLiteral("/Sona_%1.%2").arg(stamp, ext);
+}
+
+void AudioRecorderBackend::writeWavHeader(QFile &file, quint32 sampleRate, quint16 channels, quint32 dataBytes)
+{
+    const quint16 bitsPerSample = 16;
+    const quint32 byteRate = sampleRate * channels * (bitsPerSample / 8);
+    const quint16 blockAlign = channels * (bitsPerSample / 8);
+    const quint32 riffChunkSize = 36 + dataBytes;
+
+    QByteArray header(44, '\0');
+    memcpy(header.data() + 0, "RIFF", 4);
+    qToLittleEndian<quint32>(riffChunkSize, reinterpret_cast<uchar *>(header.data() + 4));
+    memcpy(header.data() + 8, "WAVE", 4);
+    memcpy(header.data() + 12, "fmt ", 4);
+    qToLittleEndian<quint32>(16, reinterpret_cast<uchar *>(header.data() + 16));
+    qToLittleEndian<quint16>(1, reinterpret_cast<uchar *>(header.data() + 20)); // PCM
+    qToLittleEndian<quint16>(channels, reinterpret_cast<uchar *>(header.data() + 22));
+    qToLittleEndian<quint32>(sampleRate, reinterpret_cast<uchar *>(header.data() + 24));
+    qToLittleEndian<quint32>(byteRate, reinterpret_cast<uchar *>(header.data() + 28));
+    qToLittleEndian<quint16>(blockAlign, reinterpret_cast<uchar *>(header.data() + 32));
+    qToLittleEndian<quint16>(bitsPerSample, reinterpret_cast<uchar *>(header.data() + 34));
+    memcpy(header.data() + 36, "data", 4);
+    qToLittleEndian<quint32>(dataBytes, reinterpret_cast<uchar *>(header.data() + 40));
+
+    file.seek(0);
+    file.write(header);
 }
 
 void AudioRecorderBackend::startRecording()
@@ -292,26 +334,214 @@ void AudioRecorderBackend::ensureMicrophonePermissionAndStart()
     m_markers.clear();
     emit markersChanged();
     m_discardRequested = false;
-    m_currentOutputPath = buildOutputFilePath();
+
+    const bool useLivePipeline = m_transcriber && m_transcriber->liveEnabled() && m_transcriber->hasInstalledModel();
+    if (useLivePipeline) {
+        startLivePcmRecording();
+        return;
+    }
+
+    m_currentOutputPath = buildOutputFilePath(false);
     m_recorder.setOutputLocation(QUrl::fromLocalFile(m_currentOutputPath));
     m_recorder.record();
     m_meterTimer.start();
 }
 
+void AudioRecorderBackend::startLivePcmRecording()
+{
+    const QAudioDevice device = (m_selectedDeviceIndex >= 0 && m_selectedDeviceIndex < m_inputDevices.size())
+                                    ? m_inputDevices.at(m_selectedDeviceIndex)
+                                    : QMediaDevices::defaultAudioInput();
+
+    QAudioFormat desired;
+    desired.setSampleRate(16000);
+    desired.setChannelCount(1);
+    desired.setSampleFormat(QAudioFormat::Int16);
+
+    if (!device.isFormatSupported(desired)) {
+        desired.setSampleRate(qBound(device.minimumSampleRate(), m_sampleRate, device.maximumSampleRate()));
+        desired.setChannelCount(1);
+        desired.setSampleFormat(QAudioFormat::Int16);
+        if (!device.isFormatSupported(desired)) {
+            desired = device.preferredFormat();
+            desired.setChannelCount(1);
+            desired.setSampleFormat(QAudioFormat::Int16);
+        }
+    }
+
+    m_liveFormat = desired;
+    m_currentOutputPath = buildOutputFilePath(true);
+    m_liveWavFile.setFileName(m_currentOutputPath);
+    if (!m_liveWavFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        m_errorMessage = QStringLiteral("Could not open audio file for live transcription recording.");
+        emit errorMessageChanged();
+        return;
+    }
+
+    m_liveDataBytes = 0;
+    writeWavHeader(m_liveWavFile, static_cast<quint32>(m_liveFormat.sampleRate()), 1, 0);
+
+    m_liveAudioSource = std::make_unique<QAudioSource>(device, m_liveFormat);
+    m_liveIoDevice = m_liveAudioSource->start();
+    if (!m_liveIoDevice) {
+        m_liveWavFile.close();
+        QFile::remove(m_currentOutputPath);
+        m_liveAudioSource.reset();
+        m_errorMessage = QStringLiteral("Could not open live microphone PCM stream.");
+        emit errorMessageChanged();
+        return;
+    }
+
+    connect(m_liveIoDevice, &QIODevice::readyRead, this, &AudioRecorderBackend::handleLiveAudioReadyRead);
+
+    m_liveModeActive = true;
+    m_livePaused = false;
+    m_elapsedMs = 0;
+    emit elapsedMsChanged();
+    emit stateChanged();
+
+    if (m_transcriber) {
+        m_transcriber->startLiveSession(m_transcriber->activeModelId());
+    }
+}
+
+void AudioRecorderBackend::handleLiveAudioReadyRead()
+{
+    if (!m_liveModeActive || !m_liveIoDevice)
+        return;
+
+    const QByteArray bytes = m_liveIoDevice->readAll();
+    if (bytes.isEmpty() || m_livePaused)
+        return;
+
+    m_liveWavFile.write(bytes);
+    m_liveDataBytes += static_cast<quint32>(bytes.size());
+
+    const int sampleCount = bytes.size() / 2;
+    if (sampleCount <= 0)
+        return;
+
+    const qint64 bytesPerSec = qMax<qint64>(1, static_cast<qint64>(m_liveFormat.sampleRate()) * 2);
+    m_elapsedMs = (static_cast<qint64>(m_liveDataBytes) * 1000) / bytesPerSec;
+    emit elapsedMsChanged();
+
+    std::vector<float> floats(static_cast<size_t>(sampleCount));
+    double sumSq = 0.0;
+    const auto *pcm = reinterpret_cast<const uchar *>(bytes.constData());
+    for (int i = 0; i < sampleCount; ++i) {
+        const qint16 s = qFromLittleEndian<qint16>(pcm + i * 2);
+        const float v = static_cast<float>(s) / 32768.0f;
+        floats[static_cast<size_t>(i)] = v;
+        sumSq += static_cast<double>(v) * static_cast<double>(v);
+    }
+
+    const double rms = std::sqrt(sumSq / static_cast<double>(sampleCount));
+    const double db = (rms <= 1e-5) ? -60.0 : qBound(-60.0, 20.0 * std::log10(rms), 0.0);
+    m_currentDb = static_cast<int>(qRound(db));
+    m_currentLevel = qBound(0.06, (db + 60.0) / 60.0, 1.0);
+    emit levelChanged();
+    emit waveformSampleReady(m_currentLevel);
+
+    if (m_transcriber) {
+        m_transcriber->feedLivePcm(floats.data(), sampleCount, m_liveFormat.sampleRate());
+    }
+}
+
+void AudioRecorderBackend::finishLivePcmRecording(bool discard)
+{
+    if (!m_liveModeActive)
+        return;
+
+    if (m_liveIoDevice) {
+        disconnect(m_liveIoDevice, nullptr, this, nullptr);
+        m_liveIoDevice = nullptr;
+    }
+    if (m_liveAudioSource) {
+        m_liveAudioSource->stop();
+        m_liveAudioSource.reset();
+    }
+
+    if (m_liveWavFile.isOpen()) {
+        if (!discard) {
+            writeWavHeader(m_liveWavFile, static_cast<quint32>(m_liveFormat.sampleRate()), 1, m_liveDataBytes);
+            m_liveWavFile.flush();
+        }
+        m_liveWavFile.close();
+    }
+
+    const QString finishedPath = m_currentOutputPath;
+    QString draftText;
+    if (m_transcriber) {
+        draftText = m_transcriber->liveTranscript();
+        m_transcriber->stopLiveSession();
+    }
+
+    m_liveModeActive = false;
+    m_livePaused = false;
+    m_liveDataBytes = 0;
+    m_currentLevel = 0.0;
+    m_currentDb = -60;
+    m_elapsedMs = 0;
+    m_markers.clear();
+    m_currentOutputPath.clear();
+    emit levelChanged();
+    emit elapsedMsChanged();
+    emit markersChanged();
+    emit stateChanged();
+
+    if (discard) {
+        if (!finishedPath.isEmpty())
+            QFile::remove(finishedPath);
+        return;
+    }
+
+    if (!finishedPath.isEmpty() && QFileInfo::exists(finishedPath)) {
+        if (m_transcriber && !draftText.trimmed().isEmpty()) {
+            m_transcriber->saveDraftTranscript(finishedPath, draftText, m_transcriber->activeModelId());
+        }
+        m_model->scanDirectory(m_storageDir);
+        emit recordingSaved(finishedPath, true);
+    }
+}
+
 void AudioRecorderBackend::pauseRecording()
 {
+    if (m_liveModeActive) {
+        if (!m_livePaused && m_liveAudioSource) {
+            m_livePaused = true;
+            m_liveAudioSource->suspend();
+            if (m_transcriber)
+                m_transcriber->setLivePaused(true);
+            emit stateChanged();
+        }
+        return;
+    }
     if (isRecording())
         m_recorder.pause();
 }
 
 void AudioRecorderBackend::resumeRecording()
 {
+    if (m_liveModeActive) {
+        if (m_livePaused && m_liveAudioSource) {
+            m_livePaused = false;
+            m_liveAudioSource->resume();
+            if (m_transcriber)
+                m_transcriber->setLivePaused(false);
+            emit stateChanged();
+        }
+        return;
+    }
     if (isPaused())
         m_recorder.record();
 }
 
 void AudioRecorderBackend::stopAndSave()
 {
+    if (m_liveModeActive) {
+        finishLivePcmRecording(false);
+        return;
+    }
     if (isRecording() || isPaused()) {
         m_discardRequested = false;
         m_recorder.stop();
@@ -320,6 +550,10 @@ void AudioRecorderBackend::stopAndSave()
 
 void AudioRecorderBackend::discardRecording()
 {
+    if (m_liveModeActive) {
+        finishLivePcmRecording(true);
+        return;
+    }
     if (isRecording() || isPaused()) {
         m_discardRequested = true;
         m_recorder.stop();

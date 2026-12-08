@@ -21,6 +21,7 @@ int main(int argc, char *argv[])
     RecordingModel recordingModel;
     AudioRecorderBackend recorderBackend(&recordingModel);
     WhisperTranscriber whisperTranscriber;
+    recorderBackend.setWhisperTranscriber(&whisperTranscriber);
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("recorderBackend"), &recorderBackend);

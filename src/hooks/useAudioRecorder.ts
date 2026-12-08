@@ -28,6 +28,13 @@ interface UseAudioRecorderOptions {
   onRecordingSaved: (item: RecordingItem) => void;
 }
 
+export interface LivePcmSnapshot {
+  chunks: Float32Array[];
+  sampleRate: number;
+  elapsedMs: number;
+  isDemo: boolean;
+}
+
 export interface UseAudioRecorderResult {
   status: RecorderStatus;
   elapsedMs: number;
@@ -43,6 +50,7 @@ export interface UseAudioRecorderResult {
   stopAndSave: (customTitle?: string) => Promise<void>;
   discardRecording: () => void;
   addMarker: (label?: string) => void;
+  getLivePcmSnapshot: () => LivePcmSnapshot;
 }
 
 const MAX_LIVE_BARS = 72;
@@ -257,32 +265,32 @@ export function useAudioRecorder({
       const dt = Math.min(250, Math.max(0, now - prev));
       lastTickRef.current = now;
       elapsedRef.current += dt;
-      setElapsedMs(elapsedRef.current);
-
-      let amp = 0.08;
-      let db = -55;
-
-      if (!usingDemoRef.current && analyserRef.current) {
-        const buf = new Float32Array(analyserRef.current.fftSize);
-        analyserRef.current.getFloatTimeDomainData(buf);
-        db = computeRmsDb(buf);
-        amp = dbToNormalizedAmplitude(db);
-      } else {
-        const t = elapsedRef.current / 1000;
-        const speech =
-          0.18 +
-          0.62 *
-            Math.pow(Math.abs(Math.sin(t * 3.1 + demoSeedRef.current)), 1.4) *
-            (0.55 + 0.45 * Math.sin(t * 1.9 + 0.5)) +
-          0.12 * Math.abs(Math.sin(t * 11.3));
-        amp = Math.max(0.08, Math.min(0.96, speech));
-        db = -60 + amp * 54;
-      }
-
-      setCurrentDb(Math.round(db));
 
       if (now - lastBarPushRef.current >= 65) {
         lastBarPushRef.current = now;
+
+        let amp = 0.08;
+        let db = -55;
+
+        if (!usingDemoRef.current && analyserRef.current) {
+          const buf = new Float32Array(analyserRef.current.fftSize);
+          analyserRef.current.getFloatTimeDomainData(buf);
+          db = computeRmsDb(buf);
+          amp = dbToNormalizedAmplitude(db);
+        } else {
+          const t = elapsedRef.current / 1000;
+          const speech =
+            0.18 +
+            0.62 *
+              Math.pow(Math.abs(Math.sin(t * 3.1 + demoSeedRef.current)), 1.4) *
+              (0.55 + 0.45 * Math.sin(t * 1.9 + 0.5)) +
+            0.12 * Math.abs(Math.sin(t * 11.3));
+          amp = Math.max(0.08, Math.min(0.96, speech));
+          db = -60 + amp * 54;
+        }
+
+        setElapsedMs(elapsedRef.current);
+        setCurrentDb(Math.round(db));
         allPeaksRef.current.push(amp);
         setLiveBars((prevBars) => {
           const next = prevBars.length >= MAX_LIVE_BARS ? prevBars.slice(1) : [...prevBars];
@@ -729,6 +737,25 @@ export function useAudioRecorder({
     ]
   );
 
+  const getLivePcmSnapshot = useCallback((): LivePcmSnapshot => {
+    if (usingDemoRef.current) {
+      const durationSec = Math.max(0.5, Math.min(10, elapsedRef.current / 1000));
+      const synth = synthesizeDemoAudio(durationSec, 16000, demoSeedRef.current);
+      return {
+        chunks: [synth.samples],
+        sampleRate: 16000,
+        elapsedMs: elapsedRef.current,
+        isDemo: true,
+      };
+    }
+    return {
+      chunks: pcmChunksRef.current.slice(),
+      sampleRate: actualSampleRateRef.current,
+      elapsedMs: elapsedRef.current,
+      isDemo: false,
+    };
+  }, []);
+
   return {
     status,
     elapsedMs,
@@ -744,5 +771,6 @@ export function useAudioRecorder({
     stopAndSave,
     discardRecording,
     addMarker,
+    getLivePcmSnapshot,
   };
 }

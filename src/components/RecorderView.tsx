@@ -1,12 +1,17 @@
+import { useEffect, useRef } from 'react';
 import {
+  Captions,
   Check,
   Flag,
   Mic,
   Pause,
   Play,
+  RefreshCw,
+  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import type { UseAudioRecorderResult } from '../hooks/useAudioRecorder';
+import { WHISPER_MODELS, type WhisperModelId } from '../utils/whisperLogic';
 import {
   AUDIO_FORMATS,
   type AudioFormatId,
@@ -33,6 +38,12 @@ interface RecorderViewProps {
   isPlaying: boolean;
   playbackTimeMs: number;
   playbackRate: number;
+  liveTranscriptEnabled: boolean;
+  liveTranscriptText: string;
+  liveTranscriptUpdating: boolean;
+  liveTranscriptError: string | null;
+  activeWhisperModel: WhisperModelId | null;
+  onToggleLiveTranscript: () => void;
   onViewAllRecordings: () => void;
   onTogglePlay: (item: RecordingItem) => void;
   onSeek: (timeMs: number) => void;
@@ -55,6 +66,12 @@ export function RecorderView({
   isPlaying,
   playbackTimeMs,
   playbackRate,
+  liveTranscriptEnabled,
+  liveTranscriptText,
+  liveTranscriptUpdating,
+  liveTranscriptError,
+  activeWhisperModel,
+  onToggleLiveTranscript,
   onViewAllRecordings,
   onTogglePlay,
   onSeek,
@@ -63,6 +80,13 @@ export function RecorderView({
   onRename,
   onDelete,
 }: RecorderViewProps) {
+  const liveScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (liveScrollRef.current) {
+      liveScrollRef.current.scrollTop = liveScrollRef.current.scrollHeight;
+    }
+  }, [liveTranscriptText]);
   const scheme = isDark
     ? MATERIAL_THEME_SEEDS[seedId].dark
     : MATERIAL_THEME_SEEDS[seedId].light;
@@ -179,8 +203,57 @@ export function RecorderView({
             </p>
           )}
 
+          {/* Opt-in Live Transcript Toggle */}
+          <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl bg-[var(--m3-surface)] px-4 py-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                  liveTranscriptEnabled
+                    ? 'bg-[var(--m3-primary-container)] text-[var(--m3-on-primary-container)]'
+                    : 'bg-[var(--m3-surface-container)] text-[var(--m3-on-surface-variant)]'
+                }`}
+              >
+                <Captions className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[var(--m3-on-surface)]">
+                  Live transcript
+                </p>
+                <p className="truncate text-[11px] text-[var(--m3-on-surface-variant)]">
+                  {liveTranscriptEnabled && activeWhisperModel
+                    ? `${WHISPER_MODELS[activeWhisperModel].name} · On-device · Refines on save`
+                    : 'Opt-in · 100% local speech-to-text while recording'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={liveTranscriptEnabled}
+              aria-label="Toggle live transcript"
+              data-testid="live-transcript-toggle"
+              onClick={onToggleLiveTranscript}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--m3-primary)] ${
+                liveTranscriptEnabled
+                  ? 'bg-[var(--m3-primary)]'
+                  : 'bg-[var(--m3-surface-high)] ring-1 ring-[var(--m3-outline)]/60'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-5 w-5 transform rounded-full transition-transform ${
+                  liveTranscriptEnabled
+                    ? 'translate-x-6 bg-[var(--m3-on-primary)]'
+                    : 'translate-x-1 bg-[var(--m3-outline)]'
+                }`}
+              />
+            </button>
+          </div>
+
           {/* Ergonomic Material 3 Thumb-Zone Controls Dock */}
-          <div className="mt-7 flex flex-wrap sm:flex-nowrap items-center justify-center gap-2.5 sm:gap-3">
+          <div className="mt-6 flex flex-wrap sm:flex-nowrap items-center justify-center gap-2.5 sm:gap-3">
             {!isActiveSession ? (
               <button
                 type="button"
@@ -253,8 +326,65 @@ export function RecorderView({
             )}
           </div>
 
+          {/* Live Transcript Panel shown below the buttons during recording */}
+          {isActiveSession && liveTranscriptEnabled && (
+            <div
+              data-testid="live-transcript-panel"
+              aria-live="polite"
+              className="mt-5 rounded-2xl bg-[var(--m3-surface)] p-4"
+            >
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--m3-on-surface)]">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--m3-primary)] shrink-0" aria-hidden="true" />
+                  <span>Live Transcript</span>
+                  {activeWhisperModel && (
+                    <span className="font-normal text-[var(--m3-on-surface-variant)]">
+                      · {WHISPER_MODELS[activeWhisperModel].name}
+                    </span>
+                  )}
+                </span>
+
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--m3-primary)]">
+                  {recorder.status === 'paused' ? (
+                    <span className="text-[var(--m3-on-surface-variant)]">Paused</span>
+                  ) : liveTranscriptUpdating ? (
+                    <>
+                      <RefreshCw className="h-3 w-3 animate-spin shrink-0" aria-hidden="true" />
+                      <span>Updating…</span>
+                    </>
+                  ) : (
+                    <span>Listening locally…</span>
+                  )}
+                </span>
+              </div>
+
+              {liveTranscriptError ? (
+                <p
+                  role="alert"
+                  className="rounded-xl bg-[var(--m3-record-container)] px-3 py-2 text-xs font-medium text-[var(--m3-on-record-container)]"
+                >
+                  {liveTranscriptError}
+                </p>
+              ) : (
+                <div
+                  ref={liveScrollRef}
+                  data-testid="live-transcript-text"
+                  className="max-h-36 overflow-y-auto text-sm leading-relaxed text-[var(--m3-on-surface)]"
+                >
+                  {liveTranscriptText ? (
+                    <p>{liveTranscriptText}</p>
+                  ) : (
+                    <p className="text-xs text-[var(--m3-on-surface-variant)]">
+                      Listening to your voice feed locally… words appear every few seconds and a final full-audio pass will refine the text in Library when you stop.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Quiet architectural footer note */}
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--m3-outline-variant)]/70 pt-4 text-xs text-[var(--m3-on-surface-variant)]">
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--m3-outline-variant)]/70 pt-4 text-xs text-[var(--m3-on-surface-variant)]">
             <span>QML Profile: {platformDetails.layout}</span>
             <span>Seed: {followSystemTheme ? 'System Palette' : MATERIAL_THEME_SEEDS[seedId].label}</span>
           </div>

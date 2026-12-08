@@ -4,6 +4,10 @@
 #include <QAudioInput>
 #include <QAudioOutput>
 #include <QAudioDevice>
+#include <QAudioFormat>
+#include <QAudioSource>
+#include <QFile>
+#include <QIODevice>
 #include <QMediaCaptureSession>
 #include <QMediaRecorder>
 #include <QMediaPlayer>
@@ -11,8 +15,10 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVariantList>
+#include <memory>
 
 class RecordingModel;
+class WhisperTranscriber;
 
 class AudioRecorderBackend : public QObject
 {
@@ -48,6 +54,7 @@ class AudioRecorderBackend : public QObject
 
 public:
     explicit AudioRecorderBackend(RecordingModel *model, QObject *parent = nullptr);
+    void setWhisperTranscriber(WhisperTranscriber *transcriber);
 
     bool isRecording() const;
     bool isPaused() const;
@@ -111,20 +118,35 @@ signals:
     void markersChanged();
     void errorMessageChanged();
     void waveformSampleReady(qreal amplitude);
+    void recordingSaved(const QString &filePath, bool usedLiveTranscript);
 
 private:
     void ensureMicrophonePermissionAndStart();
+    void startLivePcmRecording();
+    void handleLiveAudioReadyRead();
+    void finishLivePcmRecording(bool discard);
+    static void writeWavHeader(QFile &file, quint32 sampleRate, quint16 channels, quint32 dataBytes);
     void configureRecorderFormat();
-    QString buildOutputFilePath() const;
+    QString buildOutputFilePath(bool forceWav = false) const;
     void refreshAudioDevices();
 
     RecordingModel *m_model = nullptr;
+    WhisperTranscriber *m_transcriber = nullptr;
     QMediaCaptureSession m_captureSession;
     QAudioInput m_audioInput;
     QMediaRecorder m_recorder;
     QMediaPlayer m_player;
     QAudioOutput m_audioOutput;
     QTimer m_meterTimer;
+
+    // Single-owner QAudioSource pipeline used when Live Transcript is enabled
+    std::unique_ptr<QAudioSource> m_liveAudioSource;
+    QIODevice *m_liveIoDevice = nullptr;
+    QAudioFormat m_liveFormat;
+    QFile m_liveWavFile;
+    quint32 m_liveDataBytes = 0;
+    bool m_liveModeActive = false;
+    bool m_livePaused = false;
 
     QList<QAudioDevice> m_inputDevices;
     int m_selectedDeviceIndex = 0;

@@ -8,12 +8,22 @@ Popup {
     property bool compactLayout: false
     property string targetPath: ""
     property string targetTitle: ""
-    property string selectedModelId: "base"
+    property string selectedModelId: "tiny"
+    property bool liveSetupMode: false
 
     function openForRecording(filePath, title) {
+        root.liveSetupMode = false
         root.targetPath = filePath
         root.targetTitle = title
-        root.selectedModelId = whisperTranscriber.activeModelId || "base"
+        root.selectedModelId = whisperTranscriber.activeModelId || "tiny"
+        root.open()
+    }
+
+    function openForLiveMode() {
+        root.liveSetupMode = true
+        root.targetPath = "__live__"
+        root.targetTitle = ""
+        root.selectedModelId = whisperTranscriber.hasInstalledModel ? (whisperTranscriber.activeModelId || "tiny") : "tiny"
         root.open()
     }
 
@@ -84,9 +94,11 @@ Popup {
                         color: MaterialTheme.onSurface
                     }
                     Label {
-                        text: root.targetTitle.length > 0
-                              ? qsTr("Transcribe \"%1\" offline with Whisper").arg(root.targetTitle)
-                              : qsTr("Choose a local Whisper model for offline transcription")
+                        text: root.liveSetupMode
+                              ? qsTr("Enable live on-device speech-to-text during recording (Whisper Tiny recommended)")
+                              : (root.targetTitle.length > 0
+                                 ? qsTr("Transcribe \"%1\" offline with Whisper").arg(root.targetTitle)
+                                 : qsTr("Choose a local Whisper model for offline transcription"))
                         font.pixelSize: 12
                         color: MaterialTheme.onSurfaceVariant
                         elide: Text.ElideRight
@@ -391,9 +403,9 @@ Popup {
                                     return qsTr("Downloading… ") + whisperTranscriber.downloadProgress + "%"
                                 }
                                 if (whisperTranscriber.isModelInstalled(root.selectedModelId)) {
-                                    return qsTr("Transcribe now")
+                                    return root.liveSetupMode ? qsTr("Enable Live Transcript") : qsTr("Transcribe now")
                                 }
-                                return qsTr("Download & Transcribe")
+                                return root.liveSetupMode ? qsTr("Download & Enable") : qsTr("Download & Transcribe")
                             }
                             font.pixelSize: 13
                             font.weight: Font.DemiBold

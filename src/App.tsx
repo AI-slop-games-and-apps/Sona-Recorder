@@ -24,13 +24,19 @@ import {
 } from './utils/audioLogic';
 import {
   type WhisperModelId,
+  buildLiveDraftTranscript,
+  extractRecentPcmWindow,
   loadActiveWhisperModel,
   loadInstalledWhisperModels,
+  loadLiveTranscriptEnabled,
+  mergeLiveTranscriptWindow,
   saveActiveWhisperModel,
   saveInstalledWhisperModels,
+  saveLiveTranscriptEnabled,
 } from './utils/whisperLogic';
 import {
   preloadWhisperModelInBrowser,
+  transcribeLivePcmInBrowser,
   transcribeRecordingInBrowser,
 } from './utils/whisperEngine';
 import { buildZipArchive } from './utils/zipBuilder';
@@ -65,6 +71,7 @@ export default function App() {
     return installed[0] ?? null;
   });
   const [whisperModalTarget, setWhisperModalTarget] = useState<RecordingItem | null>(null);
+  const [whisperModalMode, setWhisperModalMode] = useState<'transcribe' | 'live-setup' | null>(null);
   const [downloadingWhisperModel, setDownloadingWhisperModel] = useState<WhisperModelId | null>(null);
   const [whisperDownloadProgress, setWhisperDownloadProgress] = useState(0);
   const [whisperDownloadStatus, setWhisperDownloadStatus] = useState<string | null>(null);
@@ -76,6 +83,39 @@ export default function App() {
     recordingId: string;
     message: string;
   } | null>(null);
+
+  // Opt-in Live Transcript state (defaults OFF; requires a cached local Whisper model)
+  const [liveTranscriptEnabled, setLiveTranscriptEnabled] = useState<boolean>(() => {
+    const installed = loadInstalledWhisperModels();
+    return installed.length > 0 && loadLiveTranscriptEnabled();
+  });
+  const [liveTranscriptText, setLiveTranscriptText] = useState('');
+  const [liveTranscriptUpdating, setLiveTranscriptUpdating] = useState(false);
+  const [liveTranscriptError, setLiveTranscriptError] = useState<string | null>(null);
+
+  const liveTranscriptEnabledRef = useRef(liveTranscriptEnabled);
+  const liveTranscriptTextRef = useRef(liveTranscriptText);
+  const liveSessionIdRef = useRef(0);
+  const liveInFlightRef = useRef(false);
+  const liveLastSampleCountRef = useRef(0);
+  const activeWhisperModelRef = useRef<WhisperModelId | null>(activeWhisperModel);
+  const installedWhisperModelsRef = useRef<WhisperModelId[]>(installedWhisperModels);
+
+  useEffect(() => {
+    liveTranscriptEnabledRef.current = liveTranscriptEnabled;
+  }, [liveTranscriptEnabled]);
+
+  useEffect(() => {
+    liveTranscriptTextRef.current = liveTranscriptText;
+  }, [liveTranscriptText]);
+
+  useEffect(() => {
+    activeWhisperModelRef.current = activeWhisperModel;
+  }, [activeWhisperModel]);
+
+  useEffect(() => {
+    installedWhisperModelsRef.current = installedWhisperModels;
+  }, [installedWhisperModels]);
 
   // Shared HTML5 Audio playback state
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -167,8 +207,42 @@ export default function App() {
     };
   }, []);
 
+  const startLocalTranscriptionRef = useRef<
+    ((item: RecordingItem, modelId: WhisperModelId, initialStatus?: string) => Promise<void>) | null
+  >(null);
+
   const handleRecordingSaved = useCallback((item: RecordingItem) => {
-    setRecordings((prev) => [item, ...prev]);
+    const usedLive = liveTranscriptEnabledRef.current;
+    const readyModel = activeWhisperModelRef.current ?? installedWhisperModelsRef.current[0] ?? null;
+    const draftText = liveTranscriptTextRef.current;
+
+    // Reset live transcript session state cleanly
+    liveSessionIdRef.current += 1;
+    liveInFlightRef.current = false;
+    liveLastSampleCountRef.current = 0;
+    setLiveTranscriptText('');
+    setLiveTranscriptUpdating(false);
+    setLiveTranscriptError(null);
+
+    const draftTranscript =
+      usedLive && readyModel
+        ? buildLiveDraftTranscript(draftText, readyModel, item.durationMs)
+        : undefined;
+    const savedItem: RecordingItem = draftTranscript
+      ? { ...item, transcript: draftTranscript }
+      : item;
+
+    setRecordings((prev) => [savedItem, ...prev]);
+
+    if (usedLive && readyModel) {
+      // Show the saved recording in the Library tab and run one final full-audio refinement pass
+      setDestination('recordings');
+      void startLocalTranscriptionRef.current?.(
+        savedItem,
+        readyModel,
+        'Final pass: refining transcript…'
+      );
+    }
   }, []);
 
   const recorder = useAudioRecorder({
@@ -178,6 +252,102 @@ export default function App() {
     inputMode,
     onRecordingSaved: handleRecordingSaved,
   });
+
+  // Reset live transcript buffer whenever the recorder returns to idle (e.g. Discard)
+  useEffect(() => {
+    if (recorder.status === 'idle') {
+      liveSessionIdRef.current += 1;
+      liveInFlightRef.current = false;
+      liveLastSampleCountRef.current = 0;
+      setLiveTranscriptText('');
+      setLiveTranscriptUpdating(false);
+      setLiveTranscriptError(null);
+    }
+  }, [recorder.status]);
+
+  const { getLivePcmSnapshot, status: recorderStatus } = recorder;
+
+  // Sliding-window local Whisper live transcription loop while recording with Live Transcript ON
+  useEffect(() => {
+    const readyModel = activeWhisperModel ?? installedWhisperModels[0] ?? null;
+    if (recorderStatus !== 'recording' || !liveTranscriptEnabled || !readyModel) {
+      return;
+    }
+
+    const sessionId = liveSessionIdRef.current;
+    let cancelled = false;
+
+    const runLiveWindowPass = async () => {
+      if (cancelled || liveInFlightRef.current || liveSessionIdRef.current !== sessionId) {
+        return;
+      }
+      const snapshot = getLivePcmSnapshot();
+      if (snapshot.chunks.length === 0 || snapshot.sampleRate <= 0) {
+        return;
+      }
+
+      const { samples, totalSamples, rmsDb } = extractRecentPcmWindow(
+        snapshot.chunks,
+        snapshot.sampleRate,
+        10
+      );
+
+      // Require at least ~1.4s of newly captured audio before running another sliding window pass
+      const minNewSamples = Math.round(snapshot.sampleRate * 1.4);
+      if (!snapshot.isDemo && totalSamples - liveLastSampleCountRef.current < minNewSamples) {
+        return;
+      }
+      if (samples.length < Math.round(snapshot.sampleRate * 0.8)) {
+        return;
+      }
+      // Lightweight VAD gate to avoid hallucinations on near-silent rooms
+      if (!snapshot.isDemo && rmsDb < -50) {
+        liveLastSampleCountRef.current = totalSamples;
+        return;
+      }
+
+      liveInFlightRef.current = true;
+      liveLastSampleCountRef.current = totalSamples;
+      setLiveTranscriptUpdating(true);
+      setLiveTranscriptError(null);
+
+      try {
+        const result = await transcribeLivePcmInBrowser(samples, snapshot.sampleRate, readyModel);
+        if (cancelled || liveSessionIdRef.current !== sessionId) {
+          return;
+        }
+        if (result.text) {
+          setLiveTranscriptText((prev) => mergeLiveTranscriptWindow(prev, result.text));
+        }
+      } catch (err) {
+        if (!cancelled && liveSessionIdRef.current === sessionId) {
+          setLiveTranscriptError(
+            err instanceof Error ? err.message : 'Live Whisper pass failed.'
+          );
+        }
+      } finally {
+        liveInFlightRef.current = false;
+        if (!cancelled && liveSessionIdRef.current === sessionId) {
+          setLiveTranscriptUpdating(false);
+        }
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void runLiveWindowPass();
+    }, 2400);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [
+    activeWhisperModel,
+    getLivePcmSnapshot,
+    installedWhisperModels,
+    liveTranscriptEnabled,
+    recorderStatus,
+  ]);
 
   const handleTogglePlay = useCallback(
     (item: RecordingItem) => {
@@ -249,7 +419,7 @@ export default function App() {
   );
 
   const startLocalTranscription = useCallback(
-    async (item: RecordingItem, modelId: WhisperModelId) => {
+    async (item: RecordingItem, modelId: WhisperModelId, initialStatus = 'Decoding audio…') => {
       if (!item.audioUrl) {
         setTranscribeError({
           recordingId: item.id,
@@ -261,7 +431,7 @@ export default function App() {
       setTranscribeError(null);
       setTranscribingId(item.id);
       setTranscribeProgress(8);
-      setTranscribeStatus('Decoding audio…');
+      setTranscribeStatus(initialStatus);
 
       try {
         const transcript = await transcribeRecordingInBrowser(
@@ -294,6 +464,32 @@ export default function App() {
     []
   );
 
+  useEffect(() => {
+    startLocalTranscriptionRef.current = startLocalTranscription;
+  }, [startLocalTranscription]);
+
+  const handleToggleLiveTranscript = useCallback(() => {
+    if (liveTranscriptEnabled) {
+      setLiveTranscriptEnabled(false);
+      saveLiveTranscriptEnabled(false);
+      setLiveTranscriptError(null);
+      return;
+    }
+
+    const readyModel = activeWhisperModel ?? installedWhisperModels[0] ?? null;
+    if (readyModel) {
+      setLiveTranscriptEnabled(true);
+      saveLiveTranscriptEnabled(true);
+      setLiveTranscriptError(null);
+      return;
+    }
+
+    // No model installed yet — open the 100% local Whisper setup modal in live-setup mode
+    setWhisperDownloadError(null);
+    setWhisperModalTarget(null);
+    setWhisperModalMode('live-setup');
+  }, [activeWhisperModel, installedWhisperModels, liveTranscriptEnabled]);
+
   const handleRequestTranscribe = useCallback(
     (item: RecordingItem) => {
       if (transcribingId !== null || downloadingWhisperModel !== null) return;
@@ -303,6 +499,7 @@ export default function App() {
       } else {
         setWhisperDownloadError(null);
         setWhisperModalTarget(item);
+        setWhisperModalMode('transcribe');
       }
     },
     [
@@ -317,18 +514,24 @@ export default function App() {
   const handleOpenModelSelector = useCallback((item: RecordingItem) => {
     setWhisperDownloadError(null);
     setWhisperModalTarget(item);
+    setWhisperModalMode('transcribe');
   }, []);
 
   const handleConfirmWhisperModel = useCallback(
     async (modelId: WhisperModelId) => {
       const target = whisperModalTarget;
+      const mode = whisperModalMode;
       setWhisperDownloadError(null);
 
       if (installedWhisperModels.includes(modelId)) {
         setActiveWhisperModel(modelId);
         saveActiveWhisperModel(modelId);
         setWhisperModalTarget(null);
-        if (target) {
+        setWhisperModalMode(null);
+        if (mode === 'live-setup') {
+          setLiveTranscriptEnabled(true);
+          saveLiveTranscriptEnabled(true);
+        } else if (target) {
           void startLocalTranscription(target, modelId);
         }
         return;
@@ -357,8 +560,12 @@ export default function App() {
         setWhisperDownloadProgress(0);
         setWhisperDownloadStatus(null);
         setWhisperModalTarget(null);
+        setWhisperModalMode(null);
 
-        if (target) {
+        if (mode === 'live-setup') {
+          setLiveTranscriptEnabled(true);
+          saveLiveTranscriptEnabled(true);
+        } else if (target) {
           void startLocalTranscription(target, modelId);
         }
       } catch (err) {
@@ -372,7 +579,7 @@ export default function App() {
         );
       }
     },
-    [installedWhisperModels, startLocalTranscription, whisperModalTarget]
+    [installedWhisperModels, startLocalTranscription, whisperModalMode, whisperModalTarget]
   );
 
   const qtConfig = useMemo(
@@ -439,6 +646,12 @@ export default function App() {
             isPlaying={isPlaying}
             playbackTimeMs={playbackTimeMs}
             playbackRate={playbackRate}
+            liveTranscriptEnabled={liveTranscriptEnabled}
+            liveTranscriptText={liveTranscriptText}
+            liveTranscriptUpdating={liveTranscriptUpdating}
+            liveTranscriptError={liveTranscriptError}
+            activeWhisperModel={activeWhisperModel}
+            onToggleLiveTranscript={handleToggleLiveTranscript}
             onViewAllRecordings={() => setDestination('recordings')}
             onTogglePlay={handleTogglePlay}
             onSeek={handleSeek}
@@ -512,7 +725,8 @@ export default function App() {
       />
 
       <WhisperModelModal
-        open={whisperModalTarget !== null}
+        open={whisperModalMode !== null}
+        mode={whisperModalMode ?? 'transcribe'}
         targetTitle={whisperModalTarget?.title}
         installedModels={installedWhisperModels}
         activeModel={activeWhisperModel}
@@ -526,6 +740,7 @@ export default function App() {
         onClose={() => {
           setWhisperDownloadError(null);
           setWhisperModalTarget(null);
+          setWhisperModalMode(null);
         }}
       />
     </div>

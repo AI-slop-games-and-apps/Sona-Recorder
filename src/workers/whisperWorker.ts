@@ -24,7 +24,14 @@ interface TranscribeMessage {
   audio: Float32Array;
 }
 
-type WorkerInMessage = LoadMessage | TranscribeMessage;
+interface TranscribeLiveMessage {
+  type: 'transcribe-live';
+  requestId: number;
+  modelId: WhisperModelId;
+  audio: Float32Array;
+}
+
+type WorkerInMessage = LoadMessage | TranscribeMessage | TranscribeLiveMessage;
 
 type AsrPipeline = (
   audio: Float32Array,
@@ -162,6 +169,28 @@ self.addEventListener('message', async (event: MessageEvent<WorkerInMessage>) =>
         requestId: msg.requestId,
         modelId: msg.modelId,
         output,
+        processingMs,
+      });
+      return;
+    }
+
+    if (msg.type === 'transcribe-live') {
+      const transcriber = await ensureModelLoaded(msg.modelId, msg.requestId);
+      const startedAt = performance.now();
+      const rawOutput = await transcriber(msg.audio, {
+        chunk_length_s: 15,
+        stride_length_s: 2,
+        task: 'transcribe',
+        return_timestamps: false,
+      });
+      const processingMs = Math.max(1, Math.round(performance.now() - startedAt));
+      const firstOutput = Array.isArray(rawOutput) ? rawOutput[0] : rawOutput;
+
+      self.postMessage({
+        type: 'live-result',
+        requestId: msg.requestId,
+        modelId: msg.modelId,
+        text: (firstOutput?.text ?? '').trim(),
         processingMs,
       });
     }

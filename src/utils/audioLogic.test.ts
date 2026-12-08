@@ -21,7 +21,11 @@ import {
 import { buildZipArchive, computeCrc32 } from './zipBuilder';
 import {
   WHISPER_MODELS,
+  buildLiveDraftTranscript,
+  cleanLiveWhisperText,
   computeAggregateDownloadProgress,
+  extractRecentPcmWindow,
+  mergeLiveTranscriptWindow,
   parseWhisperOutputToTranscript,
   resampleTo16kMono,
 } from './whisperLogic';
@@ -177,6 +181,9 @@ test('Qt 6 QML project generator emits Debian, Android, and Material 3 files syn
   assert.ok(mainQml.includes('recorderBackend.isAndroid'));
   assert.ok(mainQml.includes('Recent Recordings'));
   assert.ok(mainQml.includes('Start recording'));
+  assert.ok(mainQml.includes('Live transcript'));
+  assert.ok(mainQml.includes('onRecordingSaved'));
+  assert.ok(mainQml.includes('whisperTranscriber.transcribeFile'));
 
   const recordingsQml = byPath.get('qml/RecordingsPage.qml')!.content;
   assert.ok(recordingsQml.includes('Recording Details'));
@@ -185,14 +192,23 @@ test('Qt 6 QML project generator emits Debian, Android, and Material 3 files syn
 
   const whisperModalQml = byPath.get('qml/WhisperModal.qml')!.content;
   assert.ok(whisperModalQml.includes('100% Local · No Audio Cloud Upload'));
+  assert.ok(whisperModalQml.includes('openForLiveMode'));
+
+  const sonaIconQml = byPath.get('qml/SonaIcon.qml')!.content;
+  assert.ok(sonaIconQml.includes('"captions"'));
 
   const backendCpp = byPath.get('src/AudioRecorderBackend.cpp')!.content;
   assert.ok(backendCpp.includes('bool AudioRecorderBackend::isAndroid() const'));
   assert.ok(backendCpp.includes('#if QT_CONFIG(permissions)'));
   assert.ok(backendCpp.includes('cyclePlaybackRate'));
+  assert.ok(backendCpp.includes('QAudioSource'));
+  assert.ok(backendCpp.includes('feedLivePcm'));
+  assert.ok(backendCpp.includes('#include <cstring>'));
 
   const whisperCpp = byPath.get('src/WhisperTranscriber.cpp')!.content;
   assert.ok(whisperCpp.includes('whisper_full(ctx'));
+  assert.ok(whisperCpp.includes('mergeLiveWindowText'));
+  assert.ok(whisperCpp.includes('saveDraftTranscript'));
 
   const manifest = byPath.get('android/AndroidManifest.xml')!.content;
   assert.ok(manifest.includes('android.permission.RECORD_AUDIO'));
@@ -283,6 +299,52 @@ test('real Whisper helpers resample to 16 kHz mono, aggregate download progress,
   // Empty speech output produces honest message
   const emptyTranscript = parseWhisperOutputToTranscript({ text: '   ', chunks: [] }, 'tiny', 2000, 200);
   assert.equal(emptyTranscript.segments[0].text, '[No speech detected in audio]');
+});
+
+test('live transcript helpers clean artifacts, merge overlapping windows, slice PCM, and build drafts', () => {
+  assert.equal(cleanLiveWhisperText('  [BLANK_AUDIO]  Hello world (music)   '), 'Hello world');
+  assert.equal(cleanLiveWhisperText('[Silence] (applause)'), '');
+
+  // Overlapping suffix/prefix merge across case and punctuation
+  assert.equal(
+    mergeLiveTranscriptWindow('Testing live microphone feed,', 'microphone feed during recording.'),
+    'Testing live microphone feed, during recording.'
+  );
+
+  // Full prefix expansion updates cleanly without duplication
+  assert.equal(
+    mergeLiveTranscriptWindow('Testing live', 'Testing live audio capture now.'),
+    'Testing live audio capture now.'
+  );
+
+  // Already-contained trailing repeat stays idempotent
+  assert.equal(
+    mergeLiveTranscriptWindow('Hello from local Whisper.', 'local Whisper'),
+    'Hello from local Whisper.'
+  );
+
+  // Non-overlapping continuation appends with single space
+  assert.equal(
+    mergeLiveTranscriptWindow('First sentence.', 'Second sentence.'),
+    'First sentence. Second sentence.'
+  );
+
+  // Sliding PCM window extracts trailing duration without mutating chunks
+  const c1 = new Float32Array(1000).fill(0.0);
+  const c2 = new Float32Array(1000).fill(0.5);
+  const win = extractRecentPcmWindow([c1, c2], 1000, 1.0);
+  assert.equal(win.totalSamples, 2000);
+  assert.equal(win.samples.length, 1000);
+  assert.ok(Math.abs(win.samples[0] - 0.5) < 1e-5);
+  assert.ok(win.rmsDb > -10);
+
+  // Build live draft transcript flagged for post-recording refinement
+  const draft = buildLiveDraftTranscript('Draft words captured live', 'tiny', 4200);
+  assert.ok(draft);
+  assert.equal(draft.isLiveDraft, true);
+  assert.equal(draft.modelId, 'tiny');
+  assert.equal(draft.segments[0].endMs, 4200);
+  assert.equal(buildLiveDraftTranscript('   [BLANK_AUDIO]  ', 'tiny', 4200), undefined);
 });
 
 test('PKZIP builder creates a valid ZIP archive with accurate CRC32 and entry count', () => {

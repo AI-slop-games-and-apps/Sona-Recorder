@@ -8,6 +8,7 @@ import {
 
 interface WhisperModelModalProps {
   open: boolean;
+  mode?: 'transcribe' | 'live-setup';
   targetTitle?: string;
   installedModels: WhisperModelId[];
   activeModel: WhisperModelId | null;
@@ -21,6 +22,7 @@ interface WhisperModelModalProps {
 
 export function WhisperModelModal({
   open,
+  mode = 'transcribe',
   targetTitle,
   installedModels,
   activeModel,
@@ -89,10 +91,12 @@ export function WhisperModelModal({
             >
               On-Device Speech to Text
             </h2>
-            <p className="mt-1 text-xs sm:text-sm text-[var(--m3-on-surface-variant)] truncate">
-              {targetTitle
-                ? `Transcribe "${targetTitle}" offline with Whisper`
-                : 'Choose a local Whisper model for offline transcription'}
+            <p className="mt-1 text-xs sm:text-sm leading-snug text-[var(--m3-on-surface-variant)]">
+              {mode === 'live-setup'
+                ? 'Enable live on-device speech-to-text while recording (Whisper Tiny recommended)'
+                : targetTitle
+                  ? `Transcribe "${targetTitle}" offline with Whisper`
+                  : 'Choose a local Whisper model for offline transcription'}
             </p>
           </div>
           <button
@@ -239,7 +243,9 @@ export function WhisperModelModal({
               />
             </div>
             <p className="mt-1.5 text-[11px] text-[var(--m3-on-surface-variant)]">
-              Caching locally in browser storage · transcription starts automatically when ready
+              {mode === 'live-setup'
+                ? 'Caching locally in browser storage · live transcript enables automatically when ready'
+                : 'Caching locally in browser storage · transcription starts automatically when ready'}
             </p>
           </div>
         )}
@@ -264,11 +270,19 @@ export function WhisperModelModal({
             {isDownloading ? (
               <span>Downloading… {downloadProgress}%</span>
             ) : isSelectedInstalled ? (
-              <span>Transcribe with {selectedModel.name}</span>
+              <span>
+                {mode === 'live-setup'
+                  ? `Enable with ${selectedModel.name}`
+                  : `Transcribe with ${selectedModel.name}`}
+              </span>
             ) : (
               <>
                 <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Download &amp; Transcribe ({selectedModel.sizeLabel})</span>
+                <span>
+                  {mode === 'live-setup'
+                    ? `Download & Enable (${selectedModel.sizeLabel})`
+                    : `Download & Transcribe (${selectedModel.sizeLabel})`}
+                </span>
               </>
             )}
           </button>
